@@ -159,7 +159,8 @@ def get_stations():
     obs = {}
     for row in re.findall(r"<tr[^>]*>(.*?)</tr>", s, re.S):
         cells = [html.unescape(re.sub("<[^>]+>", "", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
-        if len(cells) >= 5 and cells[0] in STATIONS and STATIONS[cells[0]] not in obs:
+        name = re.sub(r"\s+A$", "", cells[0]) if cells else ""   # automatic stations end in " A" (Makarska A, Hvar A)
+        if len(cells) >= 5 and name in STATIONS and STATIONS[name] not in obs:
             def num(x):
                 try: return float(x.replace(",", "."))
                 except ValueError: return None
