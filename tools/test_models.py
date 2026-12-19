@@ -1,16 +1,16 @@
 """One-off check: do ICON-2I and ICON-D2 cover Split? Run from GitHub Actions."""
-import bz2, json, re, sys, tempfile, urllib.request
+import bz2, json, re, sys, tempfile, urllib.request, urllib.error
 
 SPLIT = (43.508, 16.44)
 POINTS = {"Split": SPLIT, "Hvar": (43.172, 16.441), "Makarska": (43.297, 17.018), "Drniš": (43.862, 16.155), "Komiža": (43.044, 16.093)}
 
-def get(url, timeout=120):
+def get(url, timeout=300):
     req = urllib.request.Request(url, headers={"User-Agent": "rain-split test (github.com/jnovakovic/rain-split)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
 print("=== Open-Meteo: hourly rain and temperature at each point, next 48 h ===")
-for model in ("italia_meteo_arpae_icon_2i", "icon_d2"):
+for model in ("icon_d2", "icon_d2_ruc"):
     lats = ",".join(str(p[0]) for p in POINTS.values()); lons = ",".join(str(p[1]) for p in POINTS.values())
     try:
         d = json.loads(get(f"https://api.open-meteo.com/v1/forecast?latitude={lats}&longitude={lons}"
@@ -20,8 +20,16 @@ for model in ("italia_meteo_arpae_icon_2i", "icon_d2"):
             ok = sum(v is not None for v in t)
             print(f"{model:28s} {name:9s} grid point {r['latitude']:.3f},{r['longitude']:.3f}  "
                   f"hours with data {ok}/{len(t)}  first temps {t[:3]}  rain sum {sum(v or 0 for v in p):.1f} mm")
+    except urllib.error.HTTPError as e:
+        print(model, "Open-Meteo failed:", e, e.read()[:300])
     except Exception as e:
         print(model, "Open-Meteo failed:", e)
+for name, (la, lo) in POINTS.items():
+    try:
+        r = json.loads(get(f"https://api.open-meteo.com/v1/dwd-icon?latitude={la}&longitude={lo}&hourly=temperature_2m,precipitation&models=icon_d2&forecast_hours=24"))
+        t = r["hourly"]["temperature_2m"]; print("dwd-icon icon_d2", name, r["latitude"], r["longitude"], "hours with data", sum(v is not None for v in t), t[:3])
+    except urllib.error.HTTPError as e:
+        print("dwd-icon icon_d2", name, e, e.read()[:200])
 
 print("\n=== DWD open data: ICON-D2 regular grid bounds ===")
 try:
@@ -47,9 +55,3 @@ try:
 except Exception as e:
     print("ICON-D2 GRIB check failed:", repr(e))
 
-print("\n=== ItaliaMeteo Meteohub: ICON-2I open data listing ===")
-for u in ("https://meteohub.agenziaitaliameteo.it/nwp/ICON-2I_SURFACE_PRESSURE_LEVELS/",):
-    try:
-        s = get(u).decode("utf-8", "ignore"); print(u, "->", len(s), "bytes"); print(re.sub(r"<[^>]+>", " ", s)[:800])
-    except Exception as e:
-        print(u, "failed:", e)
