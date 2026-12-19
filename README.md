@@ -14,4 +14,4 @@ Hourly rain map and forecast for the Split area (Croatia), 24 hours back to 72 h
 
 ## Refresh
 
-It updates by itself every 3 hours. For an extra update: Actions → **Update rain data** → **Run workflow** (the ↻ button in the app opens that page).
+Every 30 minutes it checks prognoza.hr and ECMWF, and updates as soon as a new ALADIN or ECMWF run is out (radar and stations at least every 3 hours). For an extra update: Actions → **Update rain data** → **Run workflow** (the ↻ button in the app opens that page).

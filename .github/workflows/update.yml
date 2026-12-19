@@ -1,12 +1,12 @@
 name: Update rain data
 
 on:
-  workflow_dispatch:        # the "Run workflow" button
+  workflow_dispatch:        # the "Run workflow" button (the app's ↻): always updates
   push:                     # redeploy the page when the site files change
     branches: [main]
     paths: ["site/**", "!site/data.json"]
-  schedule:                 # every 3 hours (UTC; GitHub may start it a little late)
-    - cron: "17 */3 * * *"
+  schedule:                 # every 30 minutes (UTC; GitHub may start it a little late):
+    - cron: "7,37 * * * *"  # a quick check, and a full update only when something is new
 
 permissions:
   contents: write
@@ -18,7 +18,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      need: ${{ steps.check.outputs.need }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Anything new? (new ALADIN or ECMWF run, or radar older than ~3 h)
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "need=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python3 pipeline/check.py site/data.json
+
   update:
+    needs: check
+    if: needs.check.outputs.need == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -28,10 +43,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
         with:
           python-version: "3.12"
 
       - name: Install packages
+        if: github.event_name != 'push'
         run: pip install numpy scipy pillow eccodes
 
       - name: Fetch radar, ALADIN, ECMWF and stations
@@ -48,6 +65,7 @@ jobs:
           git config user.email "rain-split-bot@users.noreply.github.com"
           git add site/data.json
           git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)" || echo "No change"
+          git pull --rebase -q || true
           git push
 
       - uses: actions/configure-pages@v5

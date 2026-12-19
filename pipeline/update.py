@@ -10,6 +10,7 @@ usage: python3 update.py --prev data.json --out data.json [--skip-ecmwf]
 Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
 meteo.hr, data.ecmwf.int.
 """
+from runs import aladin_runs, ec_latest, ALADIN
 import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
 import html, io, json, os, re, subprocess, sys, tempfile, time
 import numpy as np
@@ -169,35 +170,36 @@ def get_radar():
     field = to_grid(value_image(img, bc, bv, 18, 2), "radar_fit.json")
     return last_modified(hdr), field
 
-def get_aladin(prev_run, extras_only=False):
-    body, hdr = fetch("https://prognoza.hr/aladinHR/web_ob_uk_01.png")
-    lm = last_modified(hdr)
-    run = (lm - dt.timedelta(hours=1, minutes=45)).replace(minute=0, second=0, microsecond=0)
-    run = run.replace(hour=run.hour - run.hour % 6)
-    if prev_run == run.isoformat() and not extras_only:
-        log("ALADIN run unchanged", run); return run, None
-    if prev_run != run.isoformat(): extras_only = False
-    log("ALADIN new run", run)
+def get_aladin(status):
+    """Reads what is new on prognoza.hr. Rain, temperature and wind maps go up at different times,
+    so each is taken only when its maps belong to the newest rain run."""
+    runs = aladin_runs()
+    run = runs.get("rain")
+    if not run: raise RuntimeError("ALADIN rain maps not found")
+    do_rain = run != status.get("aladin_run")
+    do_temp = runs.get("temp") == run and (do_rain or run != status.get("aladin_temp_run"))
+    do_wind = runs.get("wind") == run and (do_rain or run != status.get("aladin_wind_run"))
+    log("ALADIN run", run, "rain" if do_rain else "", "temp" if do_temp else "", "wind" if do_wind else "")
+    if not (do_rain or do_temp or do_wind): return run, {}, {}
+    def img(url):
+        b, _ = fetch(url)
+        return np.array(Image.open(io.BytesIO(b)).convert("RGB"))
     def one(k):
-        field = None
-        if not extras_only:
-            b, _ = fetch(f"https://prognoza.hr/aladinHR/web_ob_uk_{k:02d}.png")
-            img = np.array(Image.open(io.BytesIO(b)).convert("RGB"))
-            bc, bv = aladin_bar(img)
-            field = to_grid(value_image(img, bc, bv, 14, 6), "ala_fit.json")
-        extra = {}
+        out = {}
+        if do_rain:
+            im = img(f"{ALADIN}/web_ob_uk_{k:02d}.png"); bc, bv = aladin_bar(im)
+            out["rain"] = to_grid(value_image(im, bc, bv, 14, 6), "ala_fit.json")
         try:
-            t, _ = fetch(f"https://prognoza.hr/aladinHR/web_t02m_{k:02d}.png")
-            extra["temps"] = aladin_temps(np.array(Image.open(io.BytesIO(t)).convert("RGB")))
-            w, _ = fetch(f"https://prognoza.hr/aladinHR/web_uv10_SPLI_{k:02d}.png")
-            wnd = aladin_wind(np.array(Image.open(io.BytesIO(w)).convert("RGB")))
-            if wnd: extra.update(wnd)
+            if do_temp: out["temps"] = aladin_temps(img(f"{ALADIN}/web_t02m_{k:02d}.png"))
+            if do_wind: out["wind"] = aladin_wind(img(f"{ALADIN}/web_uv10_SPLI_{k:02d}.png"))
         except Exception as e:
             log("ALADIN temp/wind", k, e)
-        return k, (field, extra)
+        return k, out
     with cf.ThreadPoolExecutor(6) as ex:
         res = dict(ex.map(one, range(1, 73)))
-    return run, {hour_key(run + dt.timedelta(hours=k)): v for k, v in res.items()}
+    r0 = dt.datetime.fromisoformat(run)
+    done = {"aladin_run": do_rain, "aladin_temp_run": do_temp, "aladin_wind_run": do_wind}
+    return run, {hour_key(r0 + dt.timedelta(hours=k)): v for k, v in res.items()}, done
 
 def get_stations():
     body, _ = fetch("https://meteo.hr/podaci.php?section=podaci_vrijeme&param=hrvatska1_n")
@@ -225,15 +227,6 @@ def ec_url(run, step, res):
     d = run.strftime("%Y%m%d"); h = run.strftime("%H")
     stem = f"{EC}/{d}/{h}z/ifs/{res}/oper/{run.strftime('%Y%m%d%H')}0000-{step}h-oper-fc"
     return stem + ("-sfc" if res == "0p1" else "")
-
-def ec_latest(now):
-    t = now.replace(minute=0, second=0, microsecond=0)
-    t = t.replace(hour=t.hour - t.hour % 6)
-    for i in range(6):
-        run = t - dt.timedelta(hours=6 * i)
-        b, _ = fetch(ec_url(run, 72, "0p1") + ".index", tries=3)
-        if b: return run
-    return None
 
 def ec_plan(run, jobs):
     """jobs: (step, param, res) -> byte ranges, from each file's index (one index download per file)."""
@@ -326,7 +319,7 @@ def main():
     prev = json.load(open(a.prev)) if a.prev and os.path.exists(a.prev) else {}
     hours = {h["t"]: h for h in prev.get("hours", [])}
     now = dt.datetime.now(UTC)
-    status = dict(prev.get("status", {}))
+    status = {k: v for k, v in prev.get("status", {}).items() if not k.endswith("_error")}
 
     try:
         rt, rf = get_radar()
@@ -346,16 +339,17 @@ def main():
         log("stations failed", e)
 
     try:
-        future = [h for h in hours.values() if h.get("aladin") and h["t"] > hour_key(now)]
-        missing = bool(future) and not any(h.get("al") for h in future)   # older data without ALADIN temp/wind
-        run, fields = get_aladin(status.get("aladin_run"), extras_only=missing)
-        if fields:
-            for k, (f, extra) in fields.items():
-                if f is not None:
-                    hours.setdefault(k, {"t": k})["aladin"] = rle(f)
-                    hours[k].setdefault("split", {})["aladin"] = split_val(f)
-                if extra and k in hours: hours[k]["al"] = extra
-            status["aladin_run"] = run.isoformat()
+        run, fields, done = get_aladin(status)
+        for k, v in fields.items():
+            h = hours.setdefault(k, {"t": k})
+            if "rain" in v:
+                h["aladin"] = rle(v["rain"]); h.setdefault("split", {})["aladin"] = split_val(v["rain"])
+            al = h.setdefault("al", {})
+            if v.get("temps"): al["temps"] = v["temps"]
+            if v.get("wind"): al.update(v["wind"])
+            if not al: del h["al"]
+        for key, did in done.items():
+            if did: status[key] = run
     except Exception as e:
         log("aladin failed", e); status["aladin_error"] = str(e)
 
