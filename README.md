@@ -18,4 +18,4 @@ Every 30 minutes it checks prognoza.hr and ECMWF, and updates as soon as a new A
 
 ## Forecast check
 
-Each update logs every new ALADIN, ICON-2I and ECMWF run, DHMZ's own 7-day forecast (meteo.hr) and the hourly station readings into `verify/` (`forecasts.csv`, `obs.csv`), and rewrites `verify/report.md` with the error of each source by town and lead time.
+Each update logs every new ALADIN, ICON-2I and ECMWF run and DHMZ's own 7-day forecast (temperature, wind at Split, rain), the hourly station readings and the radar over each station town, and DHMZ's daily rain-gauge totals into `verify/` (`forecasts.csv`, `obs.csv`, `rain24.csv`). It rewrites `verify/report.md` with the error of each source by town and lead time, for temperature, hourly rain (against the radar), daily rain (against the gauges) and wind.

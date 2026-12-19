@@ -79,6 +79,16 @@ def rle(field):
             out.append(chr(65 + int(flat[start])) + np.base_repr(i - start, 36).lower()); start = i
     return "".join(out)
 
+VERIFY_TOWNS = ["Split", "Sinj", "Makarska", "Hvar", "Komiža"]
+def town_vals(field):
+    """Rain at each station town: the mean of 3 x 3 cells (about 3 km) round it."""
+    out = {}
+    for n in VERIFY_TOWNS:
+        lo, la = TOWNS[n]
+        j = int(round((44.110 - la) / 0.002006 / 4 - 0.5)); i = int(round((lo - 16.0) / 1.08 * 390 / 4 - 0.5))
+        if 0 <= j < NY and 0 <= i < NX: out[n] = round(float(field[max(0, j - 1):j + 2, max(0, i - 1):i + 2].mean()), 2)
+    return out
+
 def split_val(field):
     j, i = SPLIT_CELL
     return round(float(field[max(0, j - 1):j + 2, max(0, i - 1):i + 2].mean()), 2)
@@ -241,7 +251,7 @@ def backfill(hours, now):
     for i in range(1, 25):
         t = (now - dt.timedelta(hours=i)).replace(minute=0, second=0, microsecond=0)   # reading time (UTC)
         k = hour_key(t + dt.timedelta(hours=1)); h = hours.get(k, {})
-        if "radar" not in h: todo_r.append(t)
+        if "radar" not in h or "radar" not in (h.get("tr") or {}): todo_r.append(t)
         if not (h.get("obs") or {}).get("Split"): todo_s.append(t)
     def radar(t):
         loc = t.astimezone(ZAGREB)
@@ -264,7 +274,7 @@ def backfill(hours, now):
     for t, f in rr:
         if f is None: continue
         k = hour_key(t + dt.timedelta(hours=1)); h = hours.setdefault(k, {"t": k})
-        h["radar"] = rle(f); h.setdefault("split", {})["radar"] = split_val(f); nr += 1
+        h["radar"] = rle(f); h.setdefault("split", {})["radar"] = split_val(f); h.setdefault("tr", {})["radar"] = town_vals(f); nr += 1
     for t, obs in ss:
         if not obs: continue
         k = hour_key(t + dt.timedelta(hours=1)); h = hours.setdefault(k, {"t": k})
@@ -438,7 +448,7 @@ def main():
         rt, rf = get_radar()
         k = hour_key(rt + dt.timedelta(hours=1))
         hours.setdefault(k, {"t": k})
-        hours[k]["radar"] = rle(rf); hours[k].setdefault("split", {})["radar"] = split_val(rf)
+        hours[k]["radar"] = rle(rf); hours[k].setdefault("split", {})["radar"] = split_val(rf); hours[k].setdefault("tr", {})["radar"] = town_vals(rf)
         status["radar_time"] = rt.isoformat(); log("radar", rt, "Split", split_val(rf))
     except Exception as e:
         log("radar failed", e); status["radar_error"] = str(e)
@@ -456,7 +466,7 @@ def main():
         for k, v in fields.items():
             h = hours.setdefault(k, {"t": k})
             if "rain" in v:
-                h["aladin"] = rle(v["rain"]); h.setdefault("split", {})["aladin"] = split_val(v["rain"])
+                h["aladin"] = rle(v["rain"]); h.setdefault("split", {})["aladin"] = split_val(v["rain"]); h.setdefault("tr", {})["aladin"] = town_vals(v["rain"])
             al = h.setdefault("al", {})
             if v.get("temps"): al["temps"] = v["temps"]
             if v.get("wind"): al.update(v["wind"])
@@ -472,7 +482,7 @@ def main():
             if ec:
                 for k, d in ec.items():
                     h = hours.setdefault(k, {"t": k})
-                    h["ecmwf"] = rle(d["rain"]); h.setdefault("split", {})["ecmwf"] = split_val(d["rain"])
+                    h["ecmwf"] = rle(d["rain"]); h.setdefault("split", {})["ecmwf"] = split_val(d["rain"]); h.setdefault("tr", {})["ecmwf"] = town_vals(d["rain"])
                     h["ec"] = {kk: d[kk] for kk in ("temps", "ws", "wd", "cloud")}
                 status["ecmwf_run"] = run.isoformat(); status["ecmwf_grid"] = "0p1"
         except Exception as e:
@@ -483,7 +493,7 @@ def main():
         if ic:
             for k, d in ic.items():
                 h = hours.setdefault(k, {"t": k})
-                h["icon"] = rle(d["rain"]); h.setdefault("split", {})["icon"] = split_val(d["rain"])
+                h["icon"] = rle(d["rain"]); h.setdefault("split", {})["icon"] = split_val(d["rain"]); h.setdefault("tr", {})["icon"] = town_vals(d["rain"])
                 h["ic"] = {kk: d[kk] for kk in ("temps", "ws", "wd", "cloud")}
             status["icon_run"] = run
     except Exception as e:
