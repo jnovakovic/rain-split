@@ -1,7 +1,7 @@
 """Quick check, every 30 minutes: is anything new since data.json was made?
 Prints the reasons and writes need=true|false to $GITHUB_OUTPUT."""
 import datetime as dt, json, os, sys
-from runs import UTC, aladin_runs, ec_latest
+from runs import UTC, aladin_runs, ec_latest, icon_latest
 
 MAX_AGE = dt.timedelta(hours=2, minutes=50)   # radar and stations are refreshed at least every ~3 h
 
@@ -26,6 +26,10 @@ def main(prev_path):
     ec = ec_latest(now)
     if ec and ec.isoformat() != st.get("ecmwf_run"):
         why.append(f"new ECMWF run {ec.isoformat()}")
+
+    ic = icon_latest()
+    if ic and ic != st.get("icon_run"):
+        why.append(f"new ICON-2I run {ic}")
 
     need = bool(why)
     print("update:", "; ".join(why) if need else "nothing new")

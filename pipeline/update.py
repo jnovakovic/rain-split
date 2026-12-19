@@ -10,7 +10,7 @@ usage: python3 update.py --prev data.json --out data.json [--skip-ecmwf]
 Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
 meteo.hr, data.ecmwf.int.
 """
-from runs import aladin_runs, ec_latest, ALADIN
+from runs import aladin_runs, ec_latest, ALADIN, ICON2I, icon_latest
 import zoneinfo
 import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
 import html, io, json, os, re, subprocess, sys, tempfile, time
@@ -358,6 +358,69 @@ def get_ecmwf(prev_run, now):
             }
     return run, out
 
+# ICON-2I (ItaliaMeteo, 2.2 km) ----------------------------------------------
+ICON_FILES = {"tp": ("TOT_PREC", "surface-0"), "t2": ("T_2M", "heightAboveGround-2"),
+              "u": ("U_10M", "heightAboveGround-10"), "v": ("V_10M", "heightAboveGround-10"), "cc": ("CLCT", "surface-0")}
+
+def icon_fields(blob):
+    """All 73 hourly messages of one ICON-2I file, cropped to the map area: list of (step, field dict)."""
+    import eccodes
+    out = []
+    with tempfile.NamedTemporaryFile(suffix=".grib") as f:
+        f.write(blob); f.flush()
+        with open(f.name, "rb") as fh:
+            while True:
+                g = eccodes.codes_grib_new_from_file(fh)
+                if g is None: break
+                ni, nj = eccodes.codes_get(g, "Ni"), eccodes.codes_get(g, "Nj")
+                la1 = eccodes.codes_get(g, "latitudeOfFirstGridPointInDegrees"); la2 = eccodes.codes_get(g, "latitudeOfLastGridPointInDegrees")
+                lo1 = eccodes.codes_get(g, "longitudeOfFirstGridPointInDegrees")
+                di = eccodes.codes_get(g, "iDirectionIncrementInDegrees"); dj = eccodes.codes_get(g, "jDirectionIncrementInDegrees")
+                step = int(str(eccodes.codes_get(g, "endStep")))
+                v = eccodes.codes_get_values(g).reshape(nj, ni)
+                eccodes.codes_release(g)
+                if la1 < la2: v = v[::-1]; la1 = la2          # rows north to south
+                j0 = int((la1 - 44.4) / dj); j1 = int((la1 - 42.7) / dj) + 2
+                i0 = int((15.7 - lo1) / di); i1 = int((17.4 - lo1) / di) + 2
+                out.append((step, {"a": v[j0:j1, i0:i1], "la0": la1 - j0 * dj, "lo0": lo1 + i0 * di, "dj": dj, "di": di}))
+    return out
+
+def icon_sample(fld, lat, lon):
+    J = (fld["la0"] - np.asarray(lat)) / fld["dj"]; I = (np.asarray(lon) - fld["lo0"]) / fld["di"]
+    return map_coordinates(fld["a"], [np.atleast_1d(J).ravel(), np.atleast_1d(I).ravel()], order=1).reshape(np.shape(lat))
+
+def get_icon(prev_run):
+    run = icon_latest()
+    if run is None: log("no ICON-2I run found"); return None, None
+    if prev_run == run:
+        log("ICON-2I run unchanged", run); return run, None
+    r0 = dt.datetime.fromisoformat(run); stamp = r0.strftime("%Y%m%d%H")
+    def dl(key):
+        var, lev = ICON_FILES[key]
+        b, _ = fetch(f"{ICON2I}{stamp}/{var}/ICON_2I_SURFACE_PRESSURE_LEVELS_{stamp}_{lev}.grib", tries=4)
+        if not b: raise RuntimeError(f"ICON-2I {var} not found")
+        return key, {s: f for s, f in icon_fields(b)}
+    t0 = time.time()
+    with cf.ThreadPoolExecutor(5) as ex:
+        F = dict(ex.map(dl, ICON_FILES))
+    if any(len(F[k]) < 73 for k in F):
+        log("ICON-2I run incomplete", run, {k: len(v) for k, v in F.items()}); return None, None
+    log("ICON-2I new run", run, f"in {time.time()-t0:.0f} s")
+    tl = np.array([TOWNS[n][1] for n in TOWNS]); tg = np.array([TOWNS[n][0] for n in TOWNS])
+    out = {}
+    for h in range(1, 73):
+        rate = dict(F["tp"][h]); rate["a"] = np.clip(F["tp"][h]["a"] - F["tp"][h - 1]["a"], 0, None)
+        u = float(icon_sample(F["u"][h], 43.508, 16.44)); v = float(icon_sample(F["v"][h], 43.508, 16.44))
+        cc = icon_sample(F["cc"][h], LAT[::7, ::7], LON[::7, ::7]) / 100.0
+        out[hour_key(r0 + dt.timedelta(hours=h))] = {
+            "rain": icon_sample(rate, LAT, LON),
+            "temps": {n: round(float(x) - 273.15, 1) for n, x in zip(TOWNS, icon_sample(F["t2"][h], tl, tg))},
+            "ws": round((u * u + v * v) ** 0.5, 1),
+            "wd": int(round((np.degrees(np.arctan2(-u, -v)) + 360) % 360)),
+            "cloud": "".join(str(int(min(9, max(0, round(c * 9))))) for c in cc.ravel()),
+        }
+    return run, out
+
 # ---------- main ----------
 def main():
     ap = argparse.ArgumentParser()
@@ -412,6 +475,17 @@ def main():
                 status["ecmwf_run"] = run.isoformat()
         except Exception as e:
             log("ecmwf failed", e); status["ecmwf_error"] = str(e)
+
+    try:
+        run, ic = get_icon(status.get("icon_run"))
+        if ic:
+            for k, d in ic.items():
+                h = hours.setdefault(k, {"t": k})
+                h["icon"] = rle(d["rain"]); h.setdefault("split", {})["icon"] = split_val(d["rain"])
+                h["ic"] = {kk: d[kk] for kk in ("temps", "ws", "wd", "cloud")}
+            status["icon_run"] = run
+    except Exception as e:
+        log("icon failed", e); status["icon_error"] = str(e)
 
     try:
         backfill(hours, now)

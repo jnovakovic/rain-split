@@ -53,3 +53,15 @@ def ec_latest(now):
         if code == "200":
             return run
     return None
+
+
+ICON2I = "https://meteohub.agenziaitaliameteo.it/nwp/ICON-2I_SURFACE_PRESSURE_LEVELS/"
+
+
+def icon_latest():
+    """Newest ICON-2I run listed on ItaliaMeteo's Meteohub (UTC ISO), or None. Runs at 00 and 12 UTC."""
+    r = subprocess.run(["curl", "-sS", "-m", "40", "-A", "rain-split", ICON2I], capture_output=True, text=True)
+    runs = sorted(set(re.findall(r'href="(\d{10})/"', r.stdout)))
+    if not runs: return None
+    s = runs[-1]
+    return dt.datetime(int(s[:4]), int(s[4:6]), int(s[6:8]), int(s[8:10]), tzinfo=UTC).isoformat()
