@@ -6,4 +6,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/probe.py
+      - run: pip install -q eccodes && python3 tools/probe.py
