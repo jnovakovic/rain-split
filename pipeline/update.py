@@ -164,7 +164,7 @@ def get_stations():
             def num(x):
                 try: return float(x.replace(",", "."))
                 except ValueError: return None
-            obs[STATIONS[cells[0]]] = {"wd": cells[1], "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]}
+            obs[STATIONS[name]] = {"wd": cells[1], "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]}
     return when, obs
 
 # ECMWF ------------------------------------------------------------------
