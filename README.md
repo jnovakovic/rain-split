@@ -15,3 +15,7 @@ Hourly rain map and forecast for the Split area (Croatia), 24 hours back to 72 h
 ## Refresh
 
 Every 30 minutes it checks prognoza.hr and ECMWF, and updates as soon as a new ALADIN, ICON-2I or ECMWF run is out (radar and stations at least every 3 hours). For an extra update: Actions → **Update rain data** → **Run workflow** (the ↻ button in the app opens that page).
+
+## Forecast check
+
+Each update logs every new ALADIN, ICON-2I and ECMWF run, DHMZ's own 7-day forecast (meteo.hr) and the hourly station readings into `verify/` (`forecasts.csv`, `obs.csv`), and rewrites `verify/report.md` with the error of each source by town and lead time.

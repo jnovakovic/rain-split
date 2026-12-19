@@ -497,6 +497,12 @@ def main():
     lo = hour_key(now - dt.timedelta(hours=25)); hi = hour_key(now + dt.timedelta(hours=73))
     keep = sorted((h for k, h in hours.items() if lo <= k <= hi), key=lambda h: h["t"])
     status["generated"] = now.isoformat()
+    try:   # the forecast check: log new runs and station readings into verify/
+        import verify
+        n_fc, n_obs = verify.log(prev.get("status", {}), status, {h["t"]: h for h in keep}, now)
+        log("verify: logged", n_fc, "forecast rows,", n_obs, "readings")
+    except Exception as e:
+        log("verify failed", e)
     out = {"v": 1, "status": status, "grid": {"nx": NX, "ny": NY, "cell": 4, "levels": LEVELS},
            "towns": TOWNS, "stations": list(STATIONS.values()), "hours": keep}
     json.dump(out, open(a.out, "w"), separators=(",", ":"), ensure_ascii=False)
