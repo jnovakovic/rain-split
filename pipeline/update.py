@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Rain app Split: hourly data update.
+
+Reads the previous data.json (if given), fetches DHMZ radar, DHMZ ALADIN-HR4
+rain maps, DHMZ station observations and ECMWF IFS open data, puts everything
+on the app's 98 x 140 map grid and writes a new data.json covering
+24 h back to 72 h ahead.
+
+usage: python3 update.py --prev data.json --out data.json [--skip-ecmwf]
+Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
+meteo.hr, data.ecmwf.int.
+"""
+import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
+import html, io, json, os, re, subprocess, sys, tempfile, time
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+from scipy.ndimage import map_coordinates
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UTC = dt.timezone.utc
+
+# ---------- app map grid: 390 x 560 px map, 4 px cells ----------
+NX, NY = 98, 140
+_yy, _xx = np.mgrid[0:NY, 0:NX] * 4.0 + 2
+LON = 16.0 + _xx / 390 * 1.08
+LAT = 44.110 - _yy * 0.002006
+TOWNS = {"Drniš": (16.155, 43.862), "Sinj": (16.636, 43.701), "Trogir": (16.251, 43.516),
+         "Split": (16.44, 43.508), "Omiš": (16.689, 43.444), "Supetar": (16.548, 43.383),
+         "Bol": (16.655, 43.262), "Makarska": (17.018, 43.297), "Hvar": (16.441, 43.172),
+         "Jelsa": (16.698, 43.161), "Komiža": (16.093, 43.044)}
+STATIONS = {"Split-Marjan": "Split", "Sinj": "Sinj", "Makarska": "Makarska", "Hvar": "Hvar", "Komiža": "Komiža"}
+SPLIT_CELL = (int(round((44.110 - 43.508) / 0.002006 / 4 - 0.5)), int(round((16.44 - 16.0) / 1.08 * 390 / 4 - 0.5)))
+LEVELS = [0, 0.1, 0.3, 0.6, 1, 2, 3, 5, 8, 12, 20, 35, 50]   # mm/h class lower bounds
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
+
+# ---------- HTTP via curl (works through the session proxy) ----------
+def fetch(url, rng=None, tries=8, head=False):
+    for t in range(tries):
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            out = tf.name
+        cmd = ["curl", "-sS", "-m", "90", "-D", out + ".h", "-o", out, url]
+        if rng: cmd[1:1] = ["-r", rng]
+        if head: cmd[1:1] = ["-I"]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        hdr = open(out + ".h", errors="ignore").read() if os.path.exists(out + ".h") else ""
+        codes = re.findall(r"HTTP/\S+ (\d{3})", hdr)
+        code = codes[-1] if codes else "000"
+        body = open(out, "rb").read() if os.path.exists(out) else b""
+        for p in (out, out + ".h"):
+            if os.path.exists(p): os.remove(p)
+        if code in ("200", "206") and (head or body):
+            return body, hdr
+        if code == "404":
+            return None, hdr
+        time.sleep(2 + 2 * t)
+    raise RuntimeError("download failed: " + url)
+
+def last_modified(hdr):
+    m = re.findall(r"(?im)^last-modified:\s*(.+)$", hdr)
+    return email.utils.parsedate_to_datetime(m[-1].strip()).astimezone(UTC) if m else None
+
+def hour_key(t):  # datetime -> 'YYYY-MM-DDTHH:00Z'
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:00Z")
+
+# ---------- encoding ----------
+def rle(field):
+    """mm/h field -> run-length string: class letter A.. + run length in base 36"""
+    cls = np.searchsorted(LEVELS, field, side="right") - 1
+    cls[field < 0.1] = 0
+    flat = cls.ravel().astype(int); out = []
+    start = 0
+    for i in range(1, len(flat) + 1):
+        if i == len(flat) or flat[i] != flat[start]:
+            out.append(chr(65 + int(flat[start])) + np.base_repr(i - start, 36).lower()); start = i
+    return "".join(out)
+
+def split_val(field):
+    j, i = SPLIT_CELL
+    return round(float(field[max(0, j - 1):j + 2, max(0, i - 1):i + 2].mean()), 2)
+
+# ---------- colour-scale image reading ----------
+def design(lat, lon):
+    a = lat - 44; o = lon - 16
+    return np.stack([np.ones_like(a), o, a, o * o, a * a, o * a], -1)
+
+def value_image(img, bar_cols, bar_vals, thr, box_pad):
+    flat = img.reshape(-1, 3).astype(int); key = flat[:, 0] * 65536 + flat[:, 1] * 256 + flat[:, 2]
+    uk, inv = np.unique(key, return_inverse=True)
+    cols = np.stack([uk // 65536, (uk // 256) % 256, uk % 256], 1).astype(float)
+    d = ((cols[:, None, :] - bar_cols[None, :, :]) ** 2).sum(-1); k = d.argmin(1); dm = d.min(1)
+    val = np.where(dm <= thr ** 2, bar_vals[k], 0.0)
+    mx = cols.max(1); mn = cols.min(1)
+    grey = (dm > thr ** 2) & ((mx - mn) < 12) & (mx < 175)
+    v = val[inv].reshape(img.shape[:2]); g = grey[inv].reshape(img.shape[:2])
+    unk = g | ndimage.binary_dilation(img.max(2) < 60, iterations=box_pad)
+    idx = ndimage.distance_transform_edt(unk, return_distances=False, return_indices=True)
+    return v[idx[0], idx[1]]
+
+def to_grid(vimg, fitfile):
+    f = json.load(open(os.path.join(HERE, fitfile))); D = design(LAT, LON)
+    # average 3x3 source samples per 4 px cell for smoother fields
+    out = np.zeros(LAT.shape)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            Dd = design(LAT + dy * 0.0027, LON + dx * 0.0037)
+            X = np.clip(np.round(Dd @ np.array(f["cx"])).astype(int), 0, vimg.shape[1] - 1)
+            Y = np.clip(np.round(Dd @ np.array(f["cy"])).astype(int), 0, vimg.shape[0] - 1)
+            out += vimg[Y, X]
+    return out / 9
+
+def radar_bar(img):
+    labs = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 15, 20, 35, 50, 75, 100, 150, 200, 250]
+    bx = np.arange(0, 676)
+    return img[724, bx].astype(float), np.exp(np.interp(bx, np.arange(len(labs)) * 43, np.log(labs)))
+
+def aladin_bar(img):
+    ys = np.arange(110, 608)
+    vals = np.where(ys <= 594, 1 + (594 - ys) / ((594 - 113) / 29), 1 - (ys - 594) / (607 - 594) * 0.8)
+    return img[ys, 679].astype(float), vals
+
+# slot convention: key T = the hour ending at T (UTC). The app labels it by its start.
+# ---------- sources ----------
+def get_radar():
+    body, hdr = fetch("https://vrijeme.hr/kompozit-stat.png")
+    img = np.array(Image.open(io.BytesIO(body)).convert("RGB"))
+    bc, bv = radar_bar(img)
+    field = to_grid(value_image(img, bc, bv, 18, 2), "radar_fit.json")
+    return last_modified(hdr), field
+
+def get_aladin(prev_run):
+    body, hdr = fetch("https://prognoza.hr/aladinHR/web_ob_uk_01.png")
+    lm = last_modified(hdr)
+    run = (lm - dt.timedelta(hours=1, minutes=45)).replace(minute=0, second=0, microsecond=0)
+    run = run.replace(hour=run.hour - run.hour % 6)
+    if prev_run == run.isoformat():
+        log("ALADIN run unchanged", run); return run, None
+    log("ALADIN new run", run)
+    def one(k):
+        b, _ = fetch(f"https://prognoza.hr/aladinHR/web_ob_uk_{k:02d}.png")
+        img = np.array(Image.open(io.BytesIO(b)).convert("RGB"))
+        bc, bv = aladin_bar(img)
+        return k, to_grid(value_image(img, bc, bv, 14, 6), "ala_fit.json")
+    with cf.ThreadPoolExecutor(4) as ex:
+        fields = dict(ex.map(one, range(1, 73)))
+    return run, {hour_key(run + dt.timedelta(hours=k)): f for k, f in fields.items()}
+
+def get_stations():
+    body, _ = fetch("https://meteo.hr/podaci.php?section=podaci_vrijeme&param=hrvatska1_n")
+    s = body.decode("utf-8", "ignore")
+    m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\.? u (\d{1,2}) h", s)
+    when = None
+    if m:
+        d, mo, y, h = map(int, m.groups())
+        local = dt.datetime(y, mo, d, h, tzinfo=dt.timezone(dt.timedelta(hours=1)))  # CET (winter)
+        when = local.astimezone(UTC)
+    obs = {}
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", s, re.S):
+        cells = [html.unescape(re.sub("<[^>]+>", "", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if len(cells) >= 5 and cells[0] in STATIONS and STATIONS[cells[0]] not in obs:
+            def num(x):
+                try: return float(x.replace(",", "."))
+                except ValueError: return None
+            obs[STATIONS[cells[0]]] = {"wd": cells[1], "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]}
+    return when, obs
+
+# ECMWF ------------------------------------------------------------------
+EC = "https://data.ecmwf.int/forecasts"
+def ec_url(run, step, res):
+    d = run.strftime("%Y%m%d"); h = run.strftime("%H")
+    stem = f"{EC}/{d}/{h}z/ifs/{res}/oper/{run.strftime('%Y%m%d%H')}0000-{step}h-oper-fc"
+    return stem + ("-sfc" if res == "0p1" else "")
+
+def ec_latest(now):
+    t = now.replace(minute=0, second=0, microsecond=0)
+    t = t.replace(hour=t.hour - t.hour % 6)
+    for i in range(6):
+        run = t - dt.timedelta(hours=6 * i)
+        b, _ = fetch(ec_url(run, 72, "0p1") + ".index", tries=3)
+        if b: return run
+    return None
+
+def ec_plan(run, jobs):
+    """jobs: (step, param, res) -> byte ranges, from each file's index (one index download per file)."""
+    idx = {}
+    def get_idx(key):
+        st, res = key
+        body, _ = fetch(ec_url(run, st, res) + ".index")
+        return key, [json.loads(l) for l in body.decode().splitlines()]
+    with cf.ThreadPoolExecutor(8) as ex:
+        idx = dict(ex.map(get_idx, sorted({(st, res) for st, _, res in jobs})))
+    plan = {}
+    for st, param, res in jobs:
+        d = next(d for d in idx[(st, res)] if d["param"] == param and d.get("levtype", "sfc") == "sfc")
+        plan[(st, param, res)] = (ec_url(run, st, res) + ".grib2", d["_offset"], d["_length"])
+    return plan
+
+def ec_download(plan, chunk=1_000_000):
+    pieces = []
+    for key, (url, o, l) in plan.items():
+        for a in range(0, l, chunk):
+            pieces.append((key, a, url, o + a, o + min(l, a + chunk) - 1))
+    def get(p):
+        key, a, url, s0, s1 = p
+        body, _ = fetch(url, f"{s0}-{s1}")
+        if len(body) != s1 - s0 + 1: raise RuntimeError("short read " + url)
+        return key, a, body
+    parts = {}
+    with cf.ThreadPoolExecutor(8) as ex:
+        for key, a, body in ex.map(get, pieces):
+            parts.setdefault(key, {})[a] = body
+    return {k: b"".join(v[a] for a in sorted(v)) for k, v in parts.items()}
+
+def ec_decode(msg):
+    import eccodes
+    g = eccodes.codes_new_from_message(msg)
+    ni, nj = eccodes.codes_get(g, "Ni"), eccodes.codes_get(g, "Nj")
+    v = eccodes.codes_get_values(g).reshape(nj, ni)
+    la1 = eccodes.codes_get(g, "latitudeOfFirstGridPointInDegrees")
+    lo1 = eccodes.codes_get(g, "longitudeOfFirstGridPointInDegrees")
+    dd = eccodes.codes_get(g, "iDirectionIncrementInDegrees")
+    eccodes.codes_release(g)
+    j0 = int(round((la1 - 44.4) / dd)); j1 = int(round((la1 - 42.7) / dd)) + 1
+    i0 = int(round(((15.7 - lo1) % 360) / dd)); i1 = i0 + int(round(1.7 / dd)) + 1
+    return {"a": v[j0:j1, i0:i1], "la0": la1 - j0 * dd, "lo0": 15.7, "d": dd}
+
+def ec_sample(fld, lat, lon):
+    J = (fld["la0"] - np.asarray(lat)) / fld["d"]; I = (np.asarray(lon) - fld["lo0"]) / fld["d"]
+    return map_coordinates(fld["a"], [np.atleast_1d(J).ravel(), np.atleast_1d(I).ravel()], order=1).reshape(np.shape(lat))
+
+def get_ecmwf(prev_run, now):
+    run = ec_latest(now)
+    if run is None: log("no ECMWF run found"); return None, None
+    if prev_run == run.isoformat():
+        log("ECMWF run unchanged", run); return run, None
+    log("ECMWF new run", run)
+    steps = list(range(0, 76, 3))
+    jobs = [(s, "tp", "0p1") for s in steps] + [(s, p, "0p25") for s in steps for p in ("2t", "10u", "10v", "tcc")]
+    t0 = time.time()
+    raw = ec_download(ec_plan(run, jobs))
+    res = {(s, p): ec_decode(b) for (s, p, r), b in raw.items()}
+    log("ECMWF fields fetched", len(res), f"{sum(map(len, raw.values()))/1e6:.0f} MB in {time.time()-t0:.0f} s")
+    out = {}
+    tl = [TOWNS[n][1] for n in TOWNS]; tg = [TOWNS[n][0] for n in TOWNS]
+    for s0, s1 in zip(steps[:-1], steps[1:]):
+        rate0 = np.clip((res[(s1, "tp")]["a"] - res[(s0, "tp")]["a"]) * 1000 / (s1 - s0), 0, None)
+        rf = dict(res[(s1, "tp")]); rf["a"] = rate0
+        grid = ec_sample(rf, LAT, LON)
+        for h in range(s0 + 1, s1 + 1):
+            w = (h - s0) / (s1 - s0)
+            def lerp(p, lat, lon):
+                return (1 - w) * ec_sample(res[(s0, p)], lat, lon) + w * ec_sample(res[(s1, p)], lat, lon)
+            t2 = lerp("2t", np.array(tl), np.array(tg)) - 273.15
+            u = float(lerp("10u", 43.508, 16.44)); v = float(lerp("10v", 43.508, 16.44))
+            tcc = lerp("tcc", LAT[::7, ::7], LON[::7, ::7])
+            out[hour_key(run + dt.timedelta(hours=h))] = {
+                "rain": grid,
+                "temps": {n: round(float(x), 1) for n, x in zip(TOWNS, t2)},
+                "ws": round((u * u + v * v) ** 0.5, 1),
+                "wd": int(round((np.degrees(np.arctan2(-u, -v)) + 360) % 360)),
+                "cloud": "".join(str(int(min(9, max(0, round(c * 9))))) for c in tcc.ravel()),
+            }
+    return run, out
+
+# ---------- main ----------
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--prev"); ap.add_argument("--out", required=True)
+    ap.add_argument("--skip-ecmwf", action="store_true")
+    a = ap.parse_args()
+    prev = json.load(open(a.prev)) if a.prev and os.path.exists(a.prev) else {}
+    hours = {h["t"]: h for h in prev.get("hours", [])}
+    now = dt.datetime.now(UTC)
+    status = dict(prev.get("status", {}))
+
+    try:
+        rt, rf = get_radar()
+        k = hour_key(rt + dt.timedelta(hours=1))
+        hours.setdefault(k, {"t": k})
+        hours[k]["radar"] = rle(rf); hours[k].setdefault("split", {})["radar"] = split_val(rf)
+        status["radar_time"] = rt.isoformat(); log("radar", rt, "Split", split_val(rf))
+    except Exception as e:
+        log("radar failed", e); status["radar_error"] = str(e)
+
+    try:
+        st_t, obs = get_stations()
+        if st_t and obs:
+            k = hour_key(st_t + dt.timedelta(hours=1)); hours.setdefault(k, {"t": k})["obs"] = obs
+            status["obs_time"] = st_t.isoformat(); log("stations", st_t, list(obs))
+    except Exception as e:
+        log("stations failed", e)
+
+    try:
+        run, fields = get_aladin(status.get("aladin_run"))
+        if fields:
+            for k, f in fields.items():
+                hours.setdefault(k, {"t": k})["aladin"] = rle(f)
+                hours[k].setdefault("split", {})["aladin"] = split_val(f)
+            status["aladin_run"] = run.isoformat()
+    except Exception as e:
+        log("aladin failed", e); status["aladin_error"] = str(e)
+
+    if not a.skip_ecmwf:
+        try:
+            run, ec = get_ecmwf(status.get("ecmwf_run"), now)
+            if ec:
+                for k, d in ec.items():
+                    h = hours.setdefault(k, {"t": k})
+                    h["ecmwf"] = rle(d["rain"]); h.setdefault("split", {})["ecmwf"] = split_val(d["rain"])
+                    h["ec"] = {kk: d[kk] for kk in ("temps", "ws", "wd", "cloud")}
+                status["ecmwf_run"] = run.isoformat()
+        except Exception as e:
+            log("ecmwf failed", e); status["ecmwf_error"] = str(e)
+
+    lo = hour_key(now - dt.timedelta(hours=25)); hi = hour_key(now + dt.timedelta(hours=73))
+    keep = sorted((h for k, h in hours.items() if lo <= k <= hi), key=lambda h: h["t"])
+    status["generated"] = now.isoformat()
+    out = {"v": 1, "status": status, "grid": {"nx": NX, "ny": NY, "cell": 4, "levels": LEVELS},
+           "towns": TOWNS, "stations": list(STATIONS.values()), "hours": keep}
+    json.dump(out, open(a.out, "w"), separators=(",", ":"), ensure_ascii=False)
+    log("wrote", a.out, os.path.getsize(a.out), "bytes,", len(keep), "hours")
+
+if __name__ == "__main__":
+    main()

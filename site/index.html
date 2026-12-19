@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12171b">
+<link rel="manifest" href="manifest.json">
+<title>Rain Split</title>
+<meta name="claude:search" content="A phone weather app for the Split area in Croatia that shows a rain map for every hour from 24 hours ago to 72 hours ahead. Swipe the map or drag the hourly strip to change the hour; the current hour shows weather radar and station readings, other hours show the ALADIN or ECMWF forecast. Dark map with coastline, islands and town temperatures, like a rain radar app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#12171b;--ink:#f2f5f7;--mute:#9aa6af;--soft:#c3ccd3;--line:#2b3339;--panel:#1c2328;--yel:#ffe14a;--ala:#6fdcff;--ecm:#ffb35c;--amber:#ffb35c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+#app{height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;position:relative}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--bg);z-index:3}
+h1{margin:0;font-size:20px;line-height:1.1}
+#when{font-size:13px;color:var(--soft)}
+#when.stale{color:var(--amber);font-weight:600}
+#refresh{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:#2b3339;color:var(--ink)}
+#chip{padding:6px 12px;border-radius:999px;background:#2b3339;font-size:14px;font-weight:700;white-space:nowrap}
+#chip.now{background:var(--yel);color:#12171b}
+</style>
+<div id="app">
+<header>
+  <div><h1>Split</h1><div id="when">Loading…</div></div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <a id="refresh" href="https://github.com/jnovakovic/rain-split/actions/workflows/update.yml" target="_blank" rel="noopener" aria-label="Refresh data: opens the update on GitHub, tap Run workflow">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div id="chip">…</div>
+  </div>
+</header>
+<style>
+#mapwrap{position:relative;flex:1 1 auto;overflow:hidden;touch-action:pan-y;user-select:none;background:#66707a}
+#map{position:absolute;inset:0;width:100%;height:100%;transition:transform .18s ease-out}
+#banner{position:absolute;left:0;right:0;top:0;padding:8px 16px;background:var(--amber);color:#12171b;font-size:14px;font-weight:600;z-index:2}
+.ov{position:absolute;display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;background:rgba(18,23,27,.82);font-size:11px;color:#dfe5e9;z-index:2}
+#legend{left:10px;top:10px}
+#legend i{display:inline-block;width:12px;height:10px}
+#models{right:10px;top:6px;padding:3px;gap:2px;border-radius:10px}
+#models button{min-height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-weight:700;font-size:13px;color:#dfe5e9}
+#models button[aria-pressed=true].a{background:var(--ala);color:#12171b}
+#models button[aria-pressed=true].e{background:var(--ecm);color:#12171b}
+#grid9{right:10px;top:50px;color:#ffcf96}
+#cap{right:6px;bottom:6px;padding:1px 6px}
+#nodata{position:absolute;inset:0;background:rgba(18,23,27,.55);display:flex;align-items:center;justify-content:center;z-index:2}
+#nodata div{max-width:280px;padding:16px 18px;border-radius:12px;background:var(--panel);text-align:center}
+#nodata b{display:block;font-size:17px;margin-bottom:6px}
+#nodata span{font-size:14px;color:var(--soft)}
+</style>
+<div id="mapwrap" aria-label="Rain map. Swipe left or right to change the hour.">
+  <svg id="map" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="maptitle">
+    <title id="maptitle">Rain map of the Split area</title>
+    <g id="base"></g>
+    <image id="clouds" x="0" y="0" width="390" height="560" preserveAspectRatio="none" opacity="0.5"></image>
+    <image id="rain" x="0" y="0" width="390" height="560" preserveAspectRatio="none"></image>
+    <g id="lines"></g>
+    <g id="towns"></g>
+  </svg>
+  <div id="banner" hidden><span id="bannert"></span> <a id="bannerlink" style="color:#12171b;font-weight:700" target="_blank" rel="noopener">Refresh</a></div>
+  <div class="ov" id="legend" aria-label="Rain colour key, millimetres per hour">mm/h <i style="background:#8ff0ff"></i>0.1 <i style="background:#4cc0f5"></i>2 <i style="background:#2f6fe0"></i>5 <i style="background:#c58bff"></i>10+</div>
+  <div class="ov" id="models" role="group" aria-label="Forecast model">
+    <button class="a" id="bA" aria-pressed="true">ALADIN</button><button class="e" id="bE" aria-pressed="false">ECMWF</button>
+  </div>
+  <div class="ov" id="grid9" hidden>9 km grid, smoothed</div>
+  <div class="ov" id="cap"></div>
+  <div id="nodata" hidden><div><b>No forecast for this hour</b><span id="nodatatxt"></span></div></div>
+</div>
+<style>
+#sheet{flex:0 0 auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px;background:var(--bg)}
+#src{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute)}
+#vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.v b{display:flex;align-items:center;gap:4px;font-size:28px;line-height:1.1;font-weight:700}
+.v small{font-size:15px;font-weight:700}
+.v span{font-size:13px;color:var(--mute)}
+#rainv{color:var(--ala)}
+#info{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#dfe5e9}
+#key{display:flex;gap:8px;color:var(--mute);white-space:nowrap}
+#strip{position:relative;height:84px;touch-action:none;cursor:pointer}
+#bubble{position:absolute;top:0;padding:2px 7px;border-radius:6px;background:#fff;color:#12171b;font-size:12px;font-weight:700;white-space:nowrap}
+#bars{position:absolute;left:0;right:0;top:20px;bottom:18px}
+.row{position:absolute;left:0;right:0;display:flex;align-items:flex-end;gap:1px}
+.row i{flex:1 1 0;border-radius:1px;background:var(--line)}
+#days{position:absolute;left:0;right:0;bottom:0;height:16px;font-size:11px;color:var(--mute)}
+#nowbtn{min-height:44px;width:100%;border:2px solid var(--yel);border-radius:10px;background:transparent;color:var(--yel);font-weight:700;font-size:15px}
+#hint{min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
+</style>
+<section id="sheet" aria-live="polite">
+  <div id="src"><span id="srct"></span><span id="age"></span></div>
+  <div id="vals">
+    <div class="v"><b id="tv">–</b><span>Temperature</span></div>
+    <div class="v"><b id="rainv">–</b><span id="rainl">Rain this hour</span></div>
+    <div class="v"><b id="wv">–</b><span id="wl">Wind, m/s</span></div>
+  </div>
+  <div id="info"><span id="infot"></span><span id="key"><span><span style="color:#fff">■</span> Radar</span><span><span style="color:var(--ala)">■</span> ALADIN</span><span><span style="color:var(--ecm)">■</span> ECMWF</span></span></div>
+  <div id="strip" role="slider" tabindex="0" aria-label="Hour" aria-valuemin="-24" aria-valuemax="72" aria-valuenow="0">
+    <div id="bubble"></div>
+    <div id="bars"></div>
+    <div id="days"></div>
+  </div>
+  <div id="hint"><span>‹ Swipe for past 24 h</span><span>Next 72 h ›</span></div>
+  <button id="nowbtn" hidden>Back to Now</button>
+</section>
+</div>
+<script>
+{
+const TZ='Europe/Zagreb', H=3600e3;
+const COLORS=[null,[143,240,255,170],[143,240,255,200],[110,220,250,215],[76,192,245,220],[76,192,245,235],[60,150,235,240],[47,111,224,245],[47,111,224,250],[120,110,240,250],[197,139,255,250],[220,100,255,250],[255,80,200,250]];
+const LV=[0,0.1,0.3,0.6,1,2,3,5,8,12,20,35,50];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(t,o)=>new Intl.DateTimeFormat('en-GB',Object.assign({timeZone:TZ},o)).format(t);
+const hm=t=>fmt(t,{hour:'2-digit',minute:'2-digit',hour12:false});
+const DIRS=['N','NE','E','SE','S','SW','W','NW'];
+const PX=(lon,lat)=>[(lon-16)/1.08*390,(44.11-lat)/0.002006];
+let D=null, slots=[], nowIdx=0, idx=0, model='aladin';
+try{model=localStorage.getItem('rain-model')||'aladin'}catch(e){}
+
+function decode(s,n){ // run-length string -> Uint8Array of classes
+  const a=new Uint8Array(n); if(!s) return null; let p=0; const re=/([A-M])([0-9a-z]+)/g; let m;
+  while((m=re.exec(s))){const c=m[1].charCodeAt(0)-65, k=parseInt(m[2],36); a.fill(c,p,p+k); p+=k}
+  return a;
+}
+const cache=new Map();
+function cls(slot,kind){const key=slot.t+kind; if(!cache.has(key)) cache.set(key,decode(slot.raw[kind],D.grid.nx*D.grid.ny)); return cache.get(key)}
+function rainURL(c){
+  if(!c) return '';
+  const {nx,ny}=D.grid, cv=document.createElement('canvas'); cv.width=nx; cv.height=ny;
+  const ctx=cv.getContext('2d'), im=ctx.createImageData(nx,ny);
+  for(let i=0;i<c.length;i++){const col=COLORS[c[i]]; if(col){im.data.set(col,i*4)}}
+  ctx.putImageData(im,0,0);
+  const big=document.createElement('canvas'); big.width=nx*4; big.height=ny*4; const b=big.getContext('2d'); b.imageSmoothingEnabled=true; b.imageSmoothingQuality='high'; b.drawImage(cv,0,0,big.width,big.height);
+  return big.toDataURL();
+}
+function cloudURL(s){
+  if(!s) return '';
+  const w=14,h=20,cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+  const ctx=cv.getContext('2d'), im=ctx.createImageData(w,h);
+  for(let i=0;i<w*h;i++){const v=+s[i]||0; im.data.set([235,240,243,Math.round(v/9*90)],i*4)}
+  ctx.putImageData(im,0,0); return cv.toDataURL();
+}
+function chance(c){ // share of cells within ~10 km of Split with rain
+  if(!c) return null; const {nx}=D.grid; const cj=74,ci=39; let n=0,w=0;
+  for(let j=cj-11;j<=cj+11;j++)for(let i=ci-11;i<=ci+11;i++){if((j-cj)**2+(i-ci)**2>121||j<0||i<0||i>=nx)continue;n++;if(c[j*nx+i]>0)w++}
+  return Math.round(100*w/n);
+}
+function arrow(deg){return `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M12 3v18M5 14l7 7 7-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+const dirName=d=>DIRS[Math.round(((d%360)+360)%360/45)%8];
+const DIRDEG={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315,NNE:22,ENE:67,ESE:112,SSE:157,SSW:202,WSW:247,WNW:292,NNW:337};
+
+async function load(){
+  const [b,l,d]=await Promise.all([fetch('basemap.svg').then(r=>r.text()),fetch('outlines.svg').then(r=>r.text()),fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json())]);
+  const inner=s=>s.replace(/^[\s\S]*?<svg[^>]*>/,'').replace(/<\/svg>\s*$/,'');
+  $('base').innerHTML=inner(b); $('lines').innerHTML=inner(l);
+  D=d; build();
+}
+function build(){
+  const by=new Map(D.hours.map(h=>[h.t,h]));
+  const rt=D.status.radar_time?new Date(D.status.radar_time):null;
+  const now=new Date();
+  // the slot containing now: key = end of the current hour (UTC)
+  const end=new Date(Math.ceil(now.getTime()/H)*H);
+  slots=[];
+  for(let k=-24;k<=72;k++){
+    const T=new Date(end.getTime()+k*H), key=T.toISOString().slice(0,13)+':00Z', h=by.get(key)||{};
+    slots.push({k,T,start:new Date(T.getTime()-H),t:key,raw:{radar:h.radar,aladin:h.aladin,ecmwf:h.ecmwf},split:h.split||{},obs:h.obs,ec:h.ec});
+  }
+  nowIdx=24;
+  // carry the latest station reading into the current slot if this hour's is not out yet
+  if(!slots[nowIdx].obs) for(let i=nowIdx-1;i>=nowIdx-2;i--) if(slots[i].obs){slots[nowIdx].obsLate=slots[i].obs;slots[nowIdx].obsT=slots[i].start;break}
+  if(!slots[nowIdx].raw.radar && slots[nowIdx-1].raw.radar){slots[nowIdx].raw.radar=slots[nowIdx-1].raw.radar;slots[nowIdx].split.radar=slots[nowIdx-1].split.radar}
+  D.stale = !rt || (now-rt)>75*60e3; D.rt=rt;
+  const h=window.claude?.hot?.data; idx=(h&&Number.isInteger(h.idx))?h.idx:nowIdx;
+  buildStrip(); show(idx);
+}
+function buildStrip(){
+  const mx=v=>v==null?null:Math.min(1,Math.sqrt(v/4));
+  const row=(top,hgt,get,col,colPast)=>`<div class="row" style="top:${top}px;height:${hgt}px">`+slots.map((s,i)=>{const v=get(s);if(v==null)return '<i style="height:2px;background:#1c2226"></i>';return `<i style="height:${Math.max(2,Math.round(mx(v)*hgt))}px;${v>=0.1?'background:'+(i<nowIdx?colPast:col):''}"></i>`}).join('')+'</div>';
+  $('bars').innerHTML=row(0,8,s=>s.k<=0?s.split.radar:null,'#ffffff','#ffffff')+row(10,18,s=>s.split.aladin,'#6fdcff','#5f8fa3')+row(30,14,s=>s.split.ecmwf,'#ffb35c','#a3784a')+
+    `<div style="position:absolute;left:${(nowIdx+.5)/97*100}%;top:-4px;bottom:0;width:2px;background:var(--yel)"></div>`;
+  let d='';
+  slots.forEach((s,i)=>{if(fmt(s.start,{hour:'2-digit',hour12:false})==='00')d+=`<div style="position:absolute;left:${i/97*100}%;top:-46px;bottom:14px;width:1px;background:#3a444c"></div><div style="position:absolute;left:${i/97*100}%;bottom:0;transform:translateX(3px)">${fmt(s.start,{weekday:'short'})}</div>`});
+  $('days').innerHTML=d;
+}
+function townLayer(slot,mode){
+  const obs=slot.obs||slot.obsLate, T=slot.ec&&slot.ec.temps;
+  let o='';
+  for(const [n,[lo,la]] of Object.entries(D.towns)){
+    const [x,y]=PX(lo,la), big=n==='Split', end=x>350;
+    let t=null;
+    if(mode!=='fc'){ if(obs&&obs[n]&&obs[n].t!=null) t=Math.round(obs[n].t) } else if(T&&T[n]!=null) t=Math.round(T[n]);
+    o+=`<rect x="${x-2.5}" y="${y-2.5}" width="5" height="5" fill="#fff" stroke="#222" stroke-width=".6"/>`+
+       `<text x="${x}" y="${y+(big?19:16)}" text-anchor="${end?'end':'middle'}" font-size="${big?17:13}" font-weight="${big?700:500}" fill="#fff" stroke="#2a2f34" stroke-width="3" paint-order="stroke">${esc(n)}</text>`;
+    if(t!=null) o+=`<text x="${end?x-2:x+12}" y="${y-7}" text-anchor="${end?'end':'start'}" font-size="${big?16:14}" font-weight="700" fill="#ffe14a" stroke="#2a2f34" stroke-width="3" paint-order="stroke">${t}</text>`;
+  }
+  const [sx,sy]=PX(16.44,43.508); o+=`<circle cx="${sx}" cy="${sy}" r="11" fill="none" stroke="#fff" stroke-width="2"/>`;
+  $('towns').innerHTML=o;
+}
+function show(i){
+  idx=Math.max(0,Math.min(96,i)); const s=slots[idx], rel=s.k;
+  const isNow=rel===0, past=rel<0, fc=rel>0;
+  const mode=isNow?'now':past?'past':'fc';
+  const kind=isNow?'radar':model;
+  const c=cls(s,kind);
+  $('rain').setAttribute('href',rainURL(c));
+  $('clouds').setAttribute('href',cloudURL(s.ec&&s.ec.cloud));
+  townLayer(s,mode);
+  // header
+  const day=fmt(s.start,{weekday:'short',day:'numeric',month:'short'});
+  let src=isNow?(D.rt?'radar '+hm(D.rt):'no radar'):(model==='aladin'?'ALADIN '+(D.status.aladin_run?D.status.aladin_run.slice(11,13)+' UTC':''):'ECMWF '+(D.status.ecmwf_run?D.status.ecmwf_run.slice(11,13)+' UTC':''));
+  $('when').textContent=`${day} · ${hm(s.start)} · ${src}`;
+  $('when').classList.toggle('stale',isNow&&D.stale);
+  $('chip').textContent=isNow?'Now':(rel>0?'+':'−')+Math.abs(rel)+' h'; $('chip').className=isNow?'now':'';
+  $('banner').hidden=!(isNow&&D.stale);
+  $('bannerlink').href=$('refresh').href;
+  if(isNow&&D.stale) $('bannert').textContent=D.rt?`Radar is ${Math.round((Date.now()-D.rt)/60e3)} min old. Waiting for the next update.`:'No radar data yet.';
+  $('legend').style.top=(isNow&&D.stale)?'44px':'10px';
+  $('models').hidden=isNow; $('grid9').hidden=isNow||model!=='ecmwf';
+  $('bA').setAttribute('aria-pressed',model==='aladin'); $('bE').setAttribute('aria-pressed',model==='ecmwf');
+  $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ · Clouds: ECMWF':model==='aladin'?'Coast: GSHHG · Rain: DHMZ ALADIN · Clouds: ECMWF':'Coast: GSHHG · ECMWF CC-BY 4.0';
+  const nod=!c; $('nodata').hidden=!nod;
+  if(nod) $('nodatatxt').textContent=isNow?'No radar picture for this hour.':`${model==='aladin'?'ALADIN':'ECMWF'} has no forecast for ${hm(s.start)} yet. Try the other model, or wait for the next run.`;
+  // values
+  const obs=s.obs||s.obsLate;
+  const sp=s.split||{};
+  let t=null,wd=null,ws=null,rain=null,srct='';
+  if(!fc && obs&&obs.Split){t=obs.Split.t;ws=obs.Split.ws;wd=DIRDEG[obs.Split.wd];srct='Measured · Split-Marjan'+(s.obsLate?` ${hm(s.obsT)}`:'')}
+  else if(s.ec){t=s.ec.temps&&s.ec.temps.Split;ws=s.ec.ws;wd=s.ec.wd;srct=fc?(model==='aladin'?'Forecast · ALADIN-HR4 · temp & wind ECMWF':'Forecast · ECMWF IFS 0.1°'):'ECMWF values'}
+  if(isNow) rain=sp.radar; else if(past) rain=sp.radar!=null?sp.radar:null; else rain=sp[model];
+  $('srct').textContent=srct||(fc?'Forecast':'No station reading');
+  $('age').textContent=isNow||past?(sp.radar!=null?'Radar rain':''):'';
+  $('tv').textContent=t==null?'–':t.toFixed(1)+'°';
+  $('rainv').innerHTML=rain==null?'–':`${rain.toFixed(1)}<small> mm</small>`;
+  $('rainl').textContent=isNow?'Rain now (radar)':past?'Measured (radar)':'Rain this hour';
+  $('wv').innerHTML=ws==null?'–':`${wd!=null?arrow(wd):''}${ws.toFixed(1)}`;
+  $('wl').textContent=wd!=null?`From ${typeof wd==='number'?dirName(wd):wd} · m/s`:'Wind, m/s';
+  let info='';
+  if(isNow){const a=slots[idx+1]&&slots[idx+1].split;info=`Next hour: ALADIN ${a&&a.aladin!=null?a.aladin.toFixed(1):'–'} · ECMWF ${a&&a.ecmwf!=null?a.ecmwf.toFixed(1):'–'} mm`}
+  else if(past) info=`Forecast had: ALADIN ${sp.aladin!=null?sp.aladin.toFixed(1):'–'} · ECMWF ${sp.ecmwf!=null?sp.ecmwf.toFixed(1):'–'} mm`;
+  else { const ch=chance(c); const any=slots.slice(nowIdx+1).some(x=>(x.split[model]||0)>=0.1);
+    info=!any?'No rain expected at Split in the next 72 h':ch==null?'':`Rain chance near Split: ${ch}%`; }
+  $('infot').textContent=info;
+  // strip
+  const p=(idx+.5)/97*100; const b=$('bubble'); b.textContent=(isNow?'Now ':'')+fmt(s.start,{weekday:'short'})+' '+hm(s.start);
+  b.style.left=p+'%'; b.style.transform=`translateX(${idx>80?'-100%':idx<12?'0':'-50%'})`;
+  $('strip').setAttribute('aria-valuenow',rel); $('strip').setAttribute('aria-valuetext',b.textContent);
+  [...$('bars').querySelectorAll('.row')].forEach(r=>[...r.children].forEach((x,j)=>x.style.outline=j===idx?'1px solid #fff':''));
+  $('nowbtn').hidden=isNow; $('hint').hidden=!isNow;
+  window.claude?.hot?.snapshot?.(()=>({idx}));
+}
+function setModel(m){model=m;try{localStorage.setItem('rain-model',m)}catch(e){};show(idx)}
+$('bA').addEventListener('click',()=>setModel('aladin'));
+$('bE').addEventListener('click',()=>setModel('ecmwf'));
+$('nowbtn').addEventListener('click',()=>show(nowIdx));
+// swipe on the map
+let x0=null,y0=null;
+const mw=$('mapwrap'), mapEl=$('map');
+mw.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;x0=e.clientX;y0=e.clientY});
+mw.addEventListener('pointermove',e=>{if(x0==null)return;const dx=e.clientX-x0;if(Math.abs(dx)>Math.abs(e.clientY-y0))mapEl.style.transform=`translateX(${dx*0.35}px)`});
+const endSwipe=e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;mapEl.style.transform='';if(Math.abs(dx)>40)show(idx+(dx<0?1:-1))};
+mw.addEventListener('pointerup',endSwipe); mw.addEventListener('pointercancel',()=>{x0=null;mapEl.style.transform=''});
+// drag the strip
+const st=$('strip'); let drag=false;
+const pick=e=>{const r=st.getBoundingClientRect();show(Math.floor((e.clientX-r.left)/r.width*97))};
+st.addEventListener('pointerdown',e=>{drag=true;st.setPointerCapture(e.pointerId);pick(e)});
+st.addEventListener('pointermove',e=>{if(drag)pick(e)});
+st.addEventListener('pointerup',()=>drag=false);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(idx+1);else if(e.key==='ArrowLeft')show(idx-1);else if(e.key==='Home')show(nowIdx)});
+const start=()=>load().catch(err=>{$('when').textContent='Could not load data: '+err.message});
+start();
+setInterval(()=>{if(D&&new Date()>slots[nowIdx].T){build()}},60e3);
+}
+</script>
+</body>
+</html>

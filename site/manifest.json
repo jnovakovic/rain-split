@@ -1,0 +1,2 @@
+{"name": "Rain Split", "short_name": "Rain Split", "start_url": ".", "display": "standalone", "background_color": "#12171b", "theme_color": "#12171b",
+ "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}

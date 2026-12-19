@@ -1,0 +1,58 @@
+name: Update rain data
+
+on:
+  workflow_dispatch:        # the "Run workflow" button
+  push:                     # redeploy the page when the site files change
+    branches: [main]
+    paths: ["site/**", "!site/data.json"]
+  schedule:                 # every 3 hours (UTC; GitHub may start it a little late)
+    - cron: "17 */3 * * *"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: rain-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install numpy scipy pillow eccodes
+
+      - name: Fetch radar, ALADIN, ECMWF and stations
+        if: github.event_name != 'push'
+        run: |
+          python pipeline/update.py --prev site/data.json --out /tmp/data.json \
+            || python pipeline/update.py --prev site/data.json --out /tmp/data.json --skip-ecmwf
+          cp /tmp/data.json site/data.json
+
+      - name: Save data.json (keeps the radar history)
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "rain-split-bot"
+          git config user.email "rain-split-bot@users.noreply.github.com"
+          git add site/data.json
+          git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)" || echo "No change"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
