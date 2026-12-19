@@ -226,6 +226,8 @@ def get_stations(local_hour=None):
         if name.startswith("Split-Marjan"): name = "Split-Marjan"   # sometimes written "Split-Marjan-Marjan A"
         rows.setdefault(name, {"wd": cells[1] if cells[1] not in ("-", "") else None,
                                "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]})
+        if len(cells) >= 8:                                # the detailed table: humidity %, pressure hPa
+            rows[name].update(rh=num(cells[4]), p=num(cells[5]))
     obs = {STATIONS[n]: v for n, v in rows.items() if n in STATIONS}
     sp, ap = obs.get("Split"), rows.get("Split-aerodrom")
     if sp and ap and sp["ws"] is None and ap["ws"] is not None:   # Marjan's wind sensor is sometimes out

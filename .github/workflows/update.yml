@@ -57,13 +57,14 @@ jobs:
           python pipeline/update.py --prev site/data.json --out /tmp/data.json \
             || python pipeline/update.py --prev site/data.json --out /tmp/data.json --skip-ecmwf
           cp /tmp/data.json site/data.json
+          python pipeline/widget_feed.py site/data.json site/widget.json || echo "widget feed failed"
 
       - name: Save data.json (keeps the radar history)
         if: github.event_name != 'push'
         run: |
           git config user.name "rain-split-bot"
           git config user.email "rain-split-bot@users.noreply.github.com"
-          git add site/data.json
+          git add site/data.json site/widget.json
           git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)" || echo "No change"
           git pull --rebase -q || true
           git push
