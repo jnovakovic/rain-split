@@ -11,6 +11,7 @@ Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
 meteo.hr, data.ecmwf.int.
 """
 from runs import aladin_runs, ec_latest, ALADIN
+import zoneinfo
 import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
 import html, io, json, os, re, subprocess, sys, tempfile, time
 import numpy as np
@@ -163,8 +164,9 @@ def aladin_wind(img, lon=16.44, lat=43.508):
 
 # slot convention: key T = the hour ending at T (UTC). The app labels it by its start.
 # ---------- sources ----------
-def get_radar():
-    body, hdr = fetch("https://vrijeme.hr/kompozit-stat.png")
+def get_radar(url="https://vrijeme.hr/kompozit-stat.png"):
+    body, hdr = fetch(url)
+    if not body: return None, None
     img = np.array(Image.open(io.BytesIO(body)).convert("RGB"))
     bc, bv = radar_bar(img)
     field = to_grid(value_image(img, bc, bv, 18, 2), "radar_fit.json")
@@ -201,25 +203,71 @@ def get_aladin(status):
     done = {"aladin_run": do_rain, "aladin_temp_run": do_temp, "aladin_wind_run": do_wind}
     return run, {hour_key(r0 + dt.timedelta(hours=k)): v for k, v in res.items()}, done
 
-def get_stations():
-    body, _ = fetch("https://meteo.hr/podaci.php?section=podaci_vrijeme&param=hrvatska1_n")
+ZAGREB = zoneinfo.ZoneInfo("Europe/Zagreb")
+STATION_URL = "https://meteo.hr/podaci.php?section=podaci_vrijeme&param=hrvatska1_n"
+
+def get_stations(local_hour=None):
+    """Station table now, or for one of the last 24 hours (local_hour 0-23)."""
+    body, _ = fetch(STATION_URL + (f"&sat={local_hour:02d}" if local_hour is not None else ""))
     s = body.decode("utf-8", "ignore")
     m = re.search(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\.? u (\d{1,2}) h", s)
     when = None
     if m:
         d, mo, y, h = map(int, m.groups())
-        local = dt.datetime(y, mo, d, h, tzinfo=dt.timezone(dt.timedelta(hours=1)))  # CET (winter)
-        when = local.astimezone(UTC)
-    obs = {}
+        when = dt.datetime(y, mo, d, h, tzinfo=ZAGREB).astimezone(UTC)
+    def num(x):
+        try: return float(x.replace(",", "."))
+        except ValueError: return None
+    rows = {}
     for row in re.findall(r"<tr[^>]*>(.*?)</tr>", s, re.S):
         cells = [html.unescape(re.sub("<[^>]+>", "", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
-        name = re.sub(r"\s+A$", "", cells[0]) if cells else ""   # automatic stations end in " A" (Makarska A, Hvar A)
-        if len(cells) >= 5 and name in STATIONS and STATIONS[name] not in obs:
-            def num(x):
-                try: return float(x.replace(",", "."))
-                except ValueError: return None
-            obs[STATIONS[name]] = {"wd": cells[1], "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]}
+        if len(cells) < 5: continue
+        name = re.sub(r"\s+A$", "", cells[0])            # automatic stations end in " A" (Makarska A, Hvar A)
+        if name.startswith("Split-Marjan"): name = "Split-Marjan"   # sometimes written "Split-Marjan-Marjan A"
+        rows.setdefault(name, {"wd": cells[1] if cells[1] not in ("-", "") else None,
+                               "ws": num(cells[2]), "t": num(cells[3]), "state": cells[4]})
+    obs = {STATIONS[n]: v for n, v in rows.items() if n in STATIONS}
+    sp, ap = obs.get("Split"), rows.get("Split-aerodrom")
+    if sp and ap and sp["ws"] is None and ap["ws"] is not None:   # Marjan's wind sensor is sometimes out
+        sp.update(wd=ap["wd"], ws=ap["ws"], wsrc="Split airport")
     return when, obs
+
+def backfill(hours, now):
+    """Past 24 h: fill hours that have no radar map or no station readings, from DHMZ's hourly archives
+    (radar composite at each full hour, station table for each hour)."""
+    todo_r, todo_s = [], []
+    for i in range(1, 25):
+        t = (now - dt.timedelta(hours=i)).replace(minute=0, second=0, microsecond=0)   # reading time (UTC)
+        k = hour_key(t + dt.timedelta(hours=1)); h = hours.get(k, {})
+        if "radar" not in h: todo_r.append(t)
+        if not (h.get("obs") or {}).get("Split"): todo_s.append(t)
+    def radar(t):
+        loc = t.astimezone(ZAGREB)
+        try:
+            rt, f = get_radar(f"https://vrijeme.hr/radari/kompozit_{loc:%H}00.png")
+        except Exception as e:
+            log("radar archive", loc, e); return t, None
+        if rt is None or abs((rt - t).total_seconds()) > 40 * 60: return t, None   # not this day's image
+        return t, f
+    def stations(t):
+        loc = t.astimezone(ZAGREB)
+        try:
+            when, obs = get_stations(loc.hour)
+        except Exception as e:
+            log("station archive", loc, e); return t, None
+        return t, obs if when == t and obs else None
+    with cf.ThreadPoolExecutor(4) as ex:
+        rr = list(ex.map(radar, todo_r)); ss = list(ex.map(stations, todo_s))
+    nr = ns = 0
+    for t, f in rr:
+        if f is None: continue
+        k = hour_key(t + dt.timedelta(hours=1)); h = hours.setdefault(k, {"t": k})
+        h["radar"] = rle(f); h.setdefault("split", {})["radar"] = split_val(f); nr += 1
+    for t, obs in ss:
+        if not obs: continue
+        k = hour_key(t + dt.timedelta(hours=1)); h = hours.setdefault(k, {"t": k})
+        h["obs"] = {**h.get("obs", {}), **obs}; ns += 1
+    log("backfilled", nr, "radar hours,", ns, "station hours")
 
 # ECMWF ------------------------------------------------------------------
 EC = "https://data.ecmwf.int/forecasts"
@@ -364,6 +412,11 @@ def main():
                 status["ecmwf_run"] = run.isoformat()
         except Exception as e:
             log("ecmwf failed", e); status["ecmwf_error"] = str(e)
+
+    try:
+        backfill(hours, now)
+    except Exception as e:
+        log("backfill failed", e)
 
     lo = hour_key(now - dt.timedelta(hours=25)); hi = hour_key(now + dt.timedelta(hours=73))
     keep = sorted((h for k, h in hours.items() if lo <= k <= hi), key=lambda h: h["t"])

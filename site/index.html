@@ -237,9 +237,9 @@ function show(i){
   const obs=s.obs||s.obsLate;
   const sp=s.split||{};
   let t=null,wd=null,ws=null,wsTxt=null,rain=null,srct='',tw='',rs='';
-  if(!fc && obs&&obs.Split){t=obs.Split.t;ws=obs.Split.ws;wd=DIRDEG[obs.Split.wd];srct='Measured · Split-Marjan'+(s.obsLate?` ${hm(s.obsT)}`:'');tw='obs'}
-  else if(model==='aladin'&&s.al&&s.al.temps){const a=s.al;t=a.temps.Split;wd=a.wd;if(a.hi!=null)wsTxt=a.lo?`${Math.round(a.lo)}–${Math.round(a.hi)}`:`<${Math.round(a.hi)}`;srct=fc?'Forecast · ALADIN-HR4':'ALADIN values';tw='aladin'}
-  else if(s.ec){t=s.ec.temps&&s.ec.temps.Split;ws=s.ec.ws;wd=s.ec.wd;srct=fc?(model==='aladin'?'Forecast · ALADIN-HR4 · temp & wind ECMWF':'Forecast · ECMWF IFS 0.1°'):'ECMWF values';tw='ecmwf'}
+  if(!fc && obs&&obs.Split){t=obs.Split.t;ws=obs.Split.ws;wd=DIRDEG[obs.Split.wd];srct='Measured · Split-Marjan'+(s.obsLate?` ${hm(s.obsT)}`:'')+(obs.Split.wsrc?` · wind ${obs.Split.wsrc}`:'');tw='obs'}
+  else if(fc&&model==='aladin'&&s.al&&s.al.temps){const a=s.al;t=a.temps.Split;wd=a.wd;if(a.hi!=null)wsTxt=a.lo?`${Math.round(a.lo)}–${Math.round(a.hi)}`:`<${Math.round(a.hi)}`;srct='Forecast · ALADIN-HR4';tw='aladin'}
+  else if(fc&&s.ec){t=s.ec.temps&&s.ec.temps.Split;ws=s.ec.ws;wd=s.ec.wd;srct=model==='aladin'?'Forecast · ALADIN-HR4 · temp & wind ECMWF':'Forecast · ECMWF IFS 0.1°';tw='ecmwf'}
   if(isNow||past){rain=sp.radar??null;rs='obs'} else {rain=sp[model];rs=model}
   for(const [id,c] of [['tv',tw],['wv',tw],['rainv',rs]]) $(id).className=c?'src-'+c:'';
   $('srct').textContent=srct||(fc?'Forecast':'No station reading');
