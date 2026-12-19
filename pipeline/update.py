@@ -376,7 +376,7 @@ def icon_fields(blob):
                 la1 = eccodes.codes_get(g, "latitudeOfFirstGridPointInDegrees"); la2 = eccodes.codes_get(g, "latitudeOfLastGridPointInDegrees")
                 lo1 = eccodes.codes_get(g, "longitudeOfFirstGridPointInDegrees")
                 di = eccodes.codes_get(g, "iDirectionIncrementInDegrees"); dj = eccodes.codes_get(g, "jDirectionIncrementInDegrees")
-                step = int(str(eccodes.codes_get(g, "endStep")))
+                es = str(eccodes.codes_get(g, "endStep")); step = int(re.match(r"\d+", es).group()) // (60 if es.endswith("m") else 1)
                 v = eccodes.codes_get_values(g).reshape(nj, ni)
                 eccodes.codes_release(g)
                 if la1 < la2: v = v[::-1]; la1 = la2          # rows north to south
