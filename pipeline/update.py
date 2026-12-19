@@ -333,7 +333,7 @@ def get_ecmwf(prev_run, now):
         log("ECMWF run unchanged", run); return run, None
     log("ECMWF new run", run)
     steps = list(range(0, 76, 3))
-    jobs = [(s, "tp", "0p1") for s in steps] + [(s, p, "0p25") for s in steps for p in ("2t", "10u", "10v", "tcc")]
+    jobs = [(s, p, "0p1") for s in steps for p in ("tp", "2t", "10u", "10v", "tcc")]   # all at 0.1 deg (9 km)
     t0 = time.time()
     raw = ec_download(ec_plan(run, jobs))
     res = {(s, p): ec_decode(b) for (s, p, r), b in raw.items()}
@@ -468,13 +468,13 @@ def main():
 
     if not a.skip_ecmwf:
         try:
-            run, ec = get_ecmwf(status.get("ecmwf_run"), now)
+            run, ec = get_ecmwf(status.get("ecmwf_run") if status.get("ecmwf_grid") == "0p1" else None, now)
             if ec:
                 for k, d in ec.items():
                     h = hours.setdefault(k, {"t": k})
                     h["ecmwf"] = rle(d["rain"]); h.setdefault("split", {})["ecmwf"] = split_val(d["rain"])
                     h["ec"] = {kk: d[kk] for kk in ("temps", "ws", "wd", "cloud")}
-                status["ecmwf_run"] = run.isoformat()
+                status["ecmwf_run"] = run.isoformat(); status["ecmwf_grid"] = "0p1"
         except Exception as e:
             log("ecmwf failed", e); status["ecmwf_error"] = str(e)
 
