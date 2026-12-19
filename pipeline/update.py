@@ -86,14 +86,15 @@ def design(lat, lon):
     a = lat - 44; o = lon - 16
     return np.stack([np.ones_like(a), o, a, o * o, a * a, o * a], -1)
 
-def value_image(img, bar_cols, bar_vals, thr, box_pad):
+def value_image(img, bar_cols, bar_vals, thr, box_pad, missing=0.0):
     flat = img.reshape(-1, 3).astype(int); key = flat[:, 0] * 65536 + flat[:, 1] * 256 + flat[:, 2]
     uk, inv = np.unique(key, return_inverse=True)
     cols = np.stack([uk // 65536, (uk // 256) % 256, uk % 256], 1).astype(float)
     d = ((cols[:, None, :] - bar_cols[None, :, :]) ** 2).sum(-1); k = d.argmin(1); dm = d.min(1)
-    val = np.where(dm <= thr ** 2, bar_vals[k], 0.0)
+    val = np.where(dm <= thr ** 2, bar_vals[k], missing)
     mx = cols.max(1); mn = cols.min(1)
     grey = (dm > thr ** 2) & ((mx - mn) < 12) & (mx < 175)
+    if missing is not None and not (isinstance(missing, float) and missing == 0.0): grey = grey | (dm > thr ** 2)
     v = val[inv].reshape(img.shape[:2]); g = grey[inv].reshape(img.shape[:2])
     unk = g | ndimage.binary_dilation(img.max(2) < 60, iterations=box_pad)
     idx = ndimage.distance_transform_edt(unk, return_distances=False, return_indices=True)
@@ -121,6 +122,44 @@ def aladin_bar(img):
     vals = np.where(ys <= 594, 1 + (594 - ys) / ((594 - 113) / 29), 1 - (ys - 594) / (607 - 594) * 0.8)
     return img[ys, 679].astype(float), vals
 
+# ALADIN 2 m temperature map (same projection as the rain map) and 10 m wind map of the Split area
+def aladin_temps(img):
+    ys = np.arange(113, 608)
+    bar = img[ys, 676].astype(float); vals = 45 - (ys - 113) / (607 - 113) * 75
+    v = value_image(img, bar, vals, 12, 6, missing=np.nan)
+    f = json.load(open(os.path.join(HERE, "ala_fit.json"))); out = {}
+    for n, (lo, la) in TOWNS.items():
+        D = design(la, lo); x = int(round(D @ np.array(f["cx"]))); y = int(round(D @ np.array(f["cy"])))
+        w = v[y - 2:y + 3, x - 2:x + 3]
+        out[n] = round(float(np.nanmedian(w)), 1) if np.isfinite(w).any() else None
+    return out
+
+WCOL = np.array([[255, 255, 255], [243, 240, 225], [3, 160, 255], [6, 211, 136], [162, 231, 0], [231, 222, 0], [231, 178, 0], [240, 132, 14], [250, 60, 56], [240, 5, 134]], float)
+WBIN = [(0, 3.4), (0, 3.4), (3.4, 5.5), (5.5, 8), (8, 10.8), (10.8, 13.9), (13.9, 17.2), (17.2, 24.5), (24.5, 32.7), (32.7, 40)]
+def aladin_wind(img, lon=16.44, lat=43.508):
+    x = int(round(138 + (lon - 16.0) * 344.3)); y = int(round(122 + (43.8 - lat) * 466))
+    win = img[y - 8:y + 9, x - 8:x + 9].reshape(-1, 3).astype(float)
+    d = ((win[:, None, :] - WCOL[None]) ** 2).sum(-1); k = d.argmin(1); ok = d.min(1) <= 30 ** 2
+    if not ok.any(): return None
+    lo, hi = WBIN[np.bincount(k[ok], minlength=len(WCOL)).argmax()]
+    s_ = img.sum(2); grey = (np.abs(img - 105) < 8).all(2)
+    lab, _ = ndimage.label((s_ < 230) & ~grey, structure=np.ones((3, 3))); vecs = []
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        cy = (sl[0].start + sl[0].stop) / 2; cx = (sl[1].start + sl[1].stop) / 2
+        if (cx - x) ** 2 + (cy - y) ** 2 > 32 ** 2: continue
+        yy, xx = np.nonzero(lab[sl] == i)
+        if not 18 <= len(yy) <= 40 or not 8 <= max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) <= 14: continue
+        q = np.stack([xx, -yy], 1).astype(float); q -= q.mean(0)
+        _, sv, vt = np.linalg.svd(q, full_matrices=False); ax = vt[0]
+        if sv[1] / sv[0] > 0.6: continue
+        pr = q @ ax; perp = np.abs(q @ np.array([-ax[1], ax[0]]))
+        if (pr > 0).any() and (pr < 0).any() and perp[pr > 0].mean() < perp[pr < 0].mean(): ax = -ax   # the head is the wider end
+        vecs.append(ax)
+    wd = None
+    if vecs:
+        v = np.mean(vecs, 0); wd = int(round((np.degrees(np.arctan2(v[0], v[1])) + 180) % 360))   # from-direction
+    return {"lo": lo, "hi": hi, "wd": wd}
+
 # slot convention: key T = the hour ending at T (UTC). The app labels it by its start.
 # ---------- sources ----------
 def get_radar():
@@ -130,22 +169,35 @@ def get_radar():
     field = to_grid(value_image(img, bc, bv, 18, 2), "radar_fit.json")
     return last_modified(hdr), field
 
-def get_aladin(prev_run):
+def get_aladin(prev_run, extras_only=False):
     body, hdr = fetch("https://prognoza.hr/aladinHR/web_ob_uk_01.png")
     lm = last_modified(hdr)
     run = (lm - dt.timedelta(hours=1, minutes=45)).replace(minute=0, second=0, microsecond=0)
     run = run.replace(hour=run.hour - run.hour % 6)
-    if prev_run == run.isoformat():
+    if prev_run == run.isoformat() and not extras_only:
         log("ALADIN run unchanged", run); return run, None
+    if prev_run != run.isoformat(): extras_only = False
     log("ALADIN new run", run)
     def one(k):
-        b, _ = fetch(f"https://prognoza.hr/aladinHR/web_ob_uk_{k:02d}.png")
-        img = np.array(Image.open(io.BytesIO(b)).convert("RGB"))
-        bc, bv = aladin_bar(img)
-        return k, to_grid(value_image(img, bc, bv, 14, 6), "ala_fit.json")
-    with cf.ThreadPoolExecutor(4) as ex:
-        fields = dict(ex.map(one, range(1, 73)))
-    return run, {hour_key(run + dt.timedelta(hours=k)): f for k, f in fields.items()}
+        field = None
+        if not extras_only:
+            b, _ = fetch(f"https://prognoza.hr/aladinHR/web_ob_uk_{k:02d}.png")
+            img = np.array(Image.open(io.BytesIO(b)).convert("RGB"))
+            bc, bv = aladin_bar(img)
+            field = to_grid(value_image(img, bc, bv, 14, 6), "ala_fit.json")
+        extra = {}
+        try:
+            t, _ = fetch(f"https://prognoza.hr/aladinHR/web_t02m_{k:02d}.png")
+            extra["temps"] = aladin_temps(np.array(Image.open(io.BytesIO(t)).convert("RGB")))
+            w, _ = fetch(f"https://prognoza.hr/aladinHR/web_uv10_SPLI_{k:02d}.png")
+            wnd = aladin_wind(np.array(Image.open(io.BytesIO(w)).convert("RGB")))
+            if wnd: extra.update(wnd)
+        except Exception as e:
+            log("ALADIN temp/wind", k, e)
+        return k, (field, extra)
+    with cf.ThreadPoolExecutor(6) as ex:
+        res = dict(ex.map(one, range(1, 73)))
+    return run, {hour_key(run + dt.timedelta(hours=k)): v for k, v in res.items()}
 
 def get_stations():
     body, _ = fetch("https://meteo.hr/podaci.php?section=podaci_vrijeme&param=hrvatska1_n")
@@ -294,11 +346,15 @@ def main():
         log("stations failed", e)
 
     try:
-        run, fields = get_aladin(status.get("aladin_run"))
+        future = [h for h in hours.values() if h.get("aladin") and h["t"] > hour_key(now)]
+        missing = bool(future) and not any(h.get("al") for h in future)   # older data without ALADIN temp/wind
+        run, fields = get_aladin(status.get("aladin_run"), extras_only=missing)
         if fields:
-            for k, f in fields.items():
-                hours.setdefault(k, {"t": k})["aladin"] = rle(f)
-                hours[k].setdefault("split", {})["aladin"] = split_val(f)
+            for k, (f, extra) in fields.items():
+                if f is not None:
+                    hours.setdefault(k, {"t": k})["aladin"] = rle(f)
+                    hours[k].setdefault("split", {})["aladin"] = split_val(f)
+                if extra and k in hours: hours[k]["al"] = extra
             status["aladin_run"] = run.isoformat()
     except Exception as e:
         log("aladin failed", e); status["aladin_error"] = str(e)

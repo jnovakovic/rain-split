@@ -176,7 +176,7 @@ function build(){
   slots=[];
   for(let k=-24;k<=72;k++){
     const T=new Date(end.getTime()+k*H), key=T.toISOString().slice(0,13)+':00Z', h=by.get(key)||{};
-    slots.push({k,T,start:new Date(T.getTime()-H),t:key,raw:{radar:h.radar,aladin:h.aladin,ecmwf:h.ecmwf},split:h.split||{},obs:h.obs,ec:h.ec});
+    slots.push({k,T,start:new Date(T.getTime()-H),t:key,raw:{radar:h.radar,aladin:h.aladin,ecmwf:h.ecmwf},split:h.split||{},obs:h.obs,ec:h.ec,al:h.al});
   }
   nowIdx=24;
   // carry the latest station reading into the current slot if this hour's is not out yet
@@ -196,7 +196,7 @@ function buildStrip(){
   $('days').innerHTML=d;
 }
 function townLayer(slot,mode){
-  const obs=slot.obs||slot.obsLate, T=slot.ec&&slot.ec.temps;
+  const obs=slot.obs||slot.obsLate, T=(model==='aladin'&&slot.al&&slot.al.temps)?slot.al.temps:(slot.ec&&slot.ec.temps);
   let o='';
   for(const [n,[lo,la]] of Object.entries(D.towns)){
     const [x,y]=PX(lo,la), big=n==='Split', end=x>350;
@@ -230,14 +230,15 @@ function show(i){
   $('legend').style.top=(isNow&&D.stale)?'44px':'10px';
   $('models').hidden=isNow; $('grid9').hidden=isNow||model!=='ecmwf';
   $('bA').setAttribute('aria-pressed',model==='aladin'); $('bE').setAttribute('aria-pressed',model==='ecmwf');
-  $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ · Clouds: ECMWF':model==='aladin'?'Coast: GSHHG · Rain: DHMZ ALADIN · Clouds: ECMWF':'Coast: GSHHG · ECMWF CC-BY 4.0';
+  $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ · Clouds: ECMWF':model==='aladin'?'Coast: GSHHG · DHMZ ALADIN · Clouds: ECMWF':'Coast: GSHHG · ECMWF CC-BY 4.0';
   const nod=!c; $('nodata').hidden=!nod;
   if(nod) $('nodatatxt').textContent=isNow?'No radar picture for this hour.':`${model==='aladin'?'ALADIN':'ECMWF'} has no forecast for ${hm(s.start)} yet. Try the other model, or wait for the next run.`;
   // values
   const obs=s.obs||s.obsLate;
   const sp=s.split||{};
-  let t=null,wd=null,ws=null,rain=null,srct='';
+  let t=null,wd=null,ws=null,wsTxt=null,rain=null,srct='';
   if(!fc && obs&&obs.Split){t=obs.Split.t;ws=obs.Split.ws;wd=DIRDEG[obs.Split.wd];srct='Measured · Split-Marjan'+(s.obsLate?` ${hm(s.obsT)}`:'')}
+  else if(model==='aladin'&&s.al&&s.al.temps){const a=s.al;t=a.temps.Split;wd=a.wd;if(a.hi!=null)wsTxt=a.lo?`${Math.round(a.lo)}–${Math.round(a.hi)}`:`<${Math.round(a.hi)}`;srct=fc?'Forecast · ALADIN-HR4':'ALADIN values'}
   else if(s.ec){t=s.ec.temps&&s.ec.temps.Split;ws=s.ec.ws;wd=s.ec.wd;srct=fc?(model==='aladin'?'Forecast · ALADIN-HR4 · temp & wind ECMWF':'Forecast · ECMWF IFS 0.1°'):'ECMWF values'}
   if(isNow) rain=sp.radar; else if(past) rain=sp.radar!=null?sp.radar:null; else rain=sp[model];
   $('srct').textContent=srct||(fc?'Forecast':'No station reading');
@@ -245,7 +246,7 @@ function show(i){
   $('tv').textContent=t==null?'–':t.toFixed(1)+'°';
   $('rainv').innerHTML=rain==null?'–':`${rain.toFixed(1)}<small> mm</small>`;
   $('rainl').textContent=isNow?'Rain now (radar)':past?'Measured (radar)':'Rain this hour';
-  $('wv').innerHTML=ws==null?'–':`${wd!=null?arrow(wd):''}${ws.toFixed(1)}`;
+  $('wv').innerHTML=(ws==null&&wsTxt==null)?'–':`${wd!=null?arrow(wd):''}${wsTxt??ws.toFixed(1)}`;
   $('wl').textContent=wd!=null?`From ${typeof wd==='number'?dirName(wd):wd} · m/s`:'Wind, m/s';
   let info='';
   if(isNow){const a=slots[idx+1]&&slots[idx+1].split;info=`Next hour: ALADIN ${a&&a.aladin!=null?a.aladin.toFixed(1):'–'} · ECMWF ${a&&a.ecmwf!=null?a.ecmwf.toFixed(1):'–'} mm`}
