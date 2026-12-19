@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#12171b">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Rain Split</title>
 <meta name="claude:search" content="A phone weather app for the Split area in Croatia that shows a rain map for every hour from 24 hours ago to 72 hours ahead. Swipe the map or drag the hourly strip to change the hour; the current hour shows weather radar and station readings, other hours show the ALADIN or ECMWF forecast. Dark map with coastline, islands and town temperatures, like a rain radar app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -277,6 +279,7 @@ st.addEventListener('pointerdown',e=>{drag=true;st.setPointerCapture(e.pointerId
 st.addEventListener('pointermove',e=>{if(drag)pick(e)});
 st.addEventListener('pointerup',()=>drag=false);
 addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(idx+1);else if(e.key==='ArrowLeft')show(idx-1);else if(e.key==='Home')show(nowIdx)});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 const start=()=>load().catch(err=>{$('when').textContent='Could not load data: '+err.message});
 start();
 setInterval(()=>{if(D&&new Date()>slots[nowIdx].T){build()}},60e3);

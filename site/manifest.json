@@ -1,2 +1,30 @@
-{"name": "Rain Split", "short_name": "Rain Split", "start_url": ".", "display": "standalone", "background_color": "#12171b", "theme_color": "#12171b",
- "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+{
+ "id": "/rain-split/",
+ "name": "Rain Split",
+ "short_name": "Rain Split",
+ "description": "Rain map and forecast for Split",
+ "start_url": "/rain-split/",
+ "scope": "/rain-split/",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#12171b",
+ "theme_color": "#12171b",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
