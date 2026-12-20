@@ -30,6 +30,8 @@ jobs:
       need: ${{ steps.check.outputs.need }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # the newest data when the run starts, not when it was triggered (runs wait in a queue)
       - id: check
         name: Anything new? (a new model run, or radar older than 50 min)
         run: |
@@ -46,6 +48,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # the newest data when the run starts, not when it was triggered (runs wait in a queue)
 
       - uses: actions/setup-python@v5
         if: github.event_name != 'push'
