@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: check
-        name: Anything new? (new ALADIN or ECMWF run, or radar older than ~3 h)
+        name: Anything new? (a new model run, or radar older than 50 min)
         run: |
           if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ inputs.mode }}" != "check" ]; then echo "need=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           python3 pipeline/check.py site/data.json
