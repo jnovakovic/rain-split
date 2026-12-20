@@ -1,6 +1,6 @@
 # Forecast check
 
-Updated 2026-12-20T15:02Z. Measurements since 2026-12-18T16:00Z. Times UTC.
+Updated 2026-12-20T15:03Z. Measurements since 2026-12-18T16:00Z. Times UTC.
 
 ## Temperature (°C), all towns
 
@@ -22,6 +22,17 @@ Mean absolute error (bias: + too warm, number of compared hours).
 | Makarska | 1.18 (-1.2, n=70) | 1.14 (-1.1, n=42) | 3.64 (-3.6, n=100) | 1.89 (-1.9, n=56) |
 | Hvar | 0.27 (+0.0, n=69) | 0.69 (-0.7, n=41) | 0.60 (-0.6, n=98) | 0.40 (-0.1, n=55) |
 | Komiža | 0.31 (+0.2, n=38) | 1.13 (-1.1, n=21) | 0.30 (-0.2, n=55) | 0.27 (+0.0, n=31) |
+
+## Rain each hour, against the rain gauges (Split-Marjan, Makarska)
+
+Measured mm in each hour. caught: of the hours with 0.1 mm or more in the gauge, the share the forecast had; false: of the hours the forecast had rain, the share that stayed dry; then the mean error in mm.
+
+| Lead time | ALADIN | ICON | ECMWF | DHMZ7d |
+|---|---|---|---|---|
+| all | caught 0%, false 100%, 0.19 mm (n=88) | caught 67%, false 60%, 0.23 mm (n=32) | caught 100%, false 81%, 0.51 mm (n=134) | caught 85%, false 70%, 0.31 mm (n=112) |
+| 0-24 h | caught 0%, false 100%, 0.19 mm (n=88) | caught 67%, false 60%, 0.23 mm (n=32) | caught 100%, false 80%, 0.51 mm (n=130) | caught 85%, false 70%, 0.31 mm (n=112) |
+| 25-48 h | – | – | caught –, false 100%, 0.53 mm (n=4) | – |
+| 49-72 h | – | – | – | – |
 
 ## Rain each hour, against the radar over each town
 
