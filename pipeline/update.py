@@ -10,6 +10,7 @@ usage: python3 update.py --prev data.json --out data.json [--skip-ecmwf]
 Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
 meteo.hr, data.ecmwf.int.
 """
+from gauges import get_gauges
 from runs import ALADIN_READER, aladin_runs, ec_latest, ALADIN, ICON2I, icon_latest
 import zoneinfo
 import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
@@ -467,6 +468,16 @@ def main():
             status["obs_time"] = st_t.isoformat(); log("stations", st_t, list(obs))
     except Exception as e:
         log("stations failed", e)
+
+    try:   # measured rain each hour at the automatic stations with a gauge (key = end of the hour, like the models)
+        n = 0
+        for town, vals in get_gauges(fetch, now).items():
+            for k, mm in vals.items():
+                if k in hours or k >= hour_key(now - dt.timedelta(hours=26)):
+                    hours.setdefault(k, {"t": k}).setdefault("gauge", {})[town] = mm; n += 1
+        status["gauge_time"] = now.isoformat(); log("gauges", n, "hours")
+    except Exception as e:
+        log("gauges failed", e); status["gauge_error"] = str(e)
 
     try:
         run, fields, done = get_aladin(status)

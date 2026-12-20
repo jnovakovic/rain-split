@@ -5,6 +5,9 @@ verify/forecasts.csv  source, run, valid, lead_h, town, temp, wind, rain
                       rain mm in the hour that ends at `valid` (DHMZ7d: its mm/h for that hour)
 verify/obs.csv        valid, town, temp, wind, radar
                       station readings at `valid`, and the radar's rain rate (mm/h) over the town at `valid`
+verify/rain1h.csv     valid, town, station, mm
+                      DHMZ's automatic rain gauges: mm measured in the hour that ends at `valid`
+                      (Split-Marjan, Makarska; read from DHMZ's station graphs)
 verify/rain24.csv     day, town, station, mm
                       DHMZ's rain gauges: mm in the 24 h from 06 UTC the day before to 06 UTC on `day`
 verify/report.md      the scores, rewritten after every update
@@ -23,6 +26,8 @@ GAUGE = {"Split": "Split-aerodrom", "Sinj": "Sinj", "Makarska": "Makarska", "Hva
 FC_HEAD = ["source", "run", "valid", "lead_h", "town", "temp", "wind", "rain"]
 OBS_HEAD = ["valid", "town", "temp", "wind", "radar"]
 R24_HEAD = ["day", "town", "station", "mm"]
+R1H_HEAD = ["valid", "town", "station", "mm"]
+GAUGE1H = {"Split": "Split-Marjan", "Makarska": "Makarska"}     # automatic stations with a rain gauge
 SOURCES = ["ALADIN", "ICON", "ECMWF", "DHMZ7d"]
 
 
@@ -160,6 +165,13 @@ def log(prev_status, status, hours, now):
             add = {c: v for c, v in rec.items() if v != "" and prev.get(c, "") == ""}
             if add: old[(t, town)] = {**prev, **add}; changed += 1
     if changed: _write_all("obs.csv", OBS_HEAD, sorted(old.values(), key=lambda r: (r["valid"], r["town"])))
+    # measured rain each hour (key = end of the hour, as for the forecasts)
+    have1 = {(r["valid"], r["town"]) for r in _read("rain1h.csv")}
+    new1 = []
+    for k, h in sorted(hours.items()):
+        for town, mm in (h.get("gauge") or {}).items():
+            if town in GAUGE1H and (_iso(_key_time(k)), town) not in have1: new1.append([_iso(_key_time(k)), town, GAUGE1H[town], mm])
+    _append("rain1h.csv", R1H_HEAD, new1)
     try:
         day, g = gauges()
         have24 = {(r["day"], r["town"]) for r in _read("rain24.csv")}
@@ -177,7 +189,8 @@ def report(now):
         r = ob.get((_iso(t), town)); v = r.get(col, "") if r else ""
         return float(v) if v not in ("", None) else None
     band = lambda lead: "0-24 h" if lead <= 24 else "25-48 h" if lead <= 48 else "49-72 h"
-    st, rain = {}, {}
+    st, rain, rain_g = {}, {}, {}
+    g1 = {(r["valid"], r["town"]): float(r["mm"]) for r in _read("rain1h.csv")}
     def add(key, e):
         s = st.setdefault(key, [0, 0.0, 0.0]); s[0] += 1; s[1] += abs(e); s[2] += e
     for r in fc:
@@ -188,6 +201,10 @@ def report(now):
                 e = float(r[var]) - o
                 add((var, src, "all", "all"), e); add((var, src, town, "all"), e); add((var, src, "all", band(lead)), e)
         # rain in the hour ending at t, against the radar: the mean of its pictures at the start and the end of that hour
+        if r.get("rain", "") != "" and (r["valid"], town) in g1:   # against the rain gauge
+            f, o = float(r["rain"]), g1[(r["valid"], town)]
+            c = rain_g.setdefault((src, band(lead)), [0, 0, 0, 0, 0.0])
+            c[0 if f >= 0.1 and o >= 0.1 else 1 if o >= 0.1 else 2 if f >= 0.1 else 3] += 1; c[4] += abs(f - o)
         if r.get("rain", "") != "":
             a, b = at(t - dt.timedelta(hours=1), town, "radar"), at(t, town, "radar")
             if a is not None and b is not None:
@@ -197,10 +214,11 @@ def report(now):
     def cell(var, s, town, b):
         v = st.get((var, s, town, b))
         return f"{v[1]/v[0]:.2f} ({v[2]/v[0]:+.1f}, n={v[0]})" if v else "–"
-    def rcell(s, b):
-        keys = [k for k in rain if k[0] == s and (b == "all" or k[1] == b)]
+    def rcell(s, b, tab=None):
+        tab = rain if tab is None else tab
+        keys = [k for k in tab if k[0] == s and (b == "all" or k[1] == b)]
         if not keys: return "–"
-        h, m, fa, dry, ae = [sum(rain[k][i] for k in keys) for i in range(5)]; n = h + m + fa + dry
+        h, m, fa, dry, ae = [sum(tab[k][i] for k in keys) for i in range(5)]; n = h + m + fa + dry
         pod = f"{100*h/(h+m):.0f}%" if h + m else "–"; far = f"{100*fa/(h+fa):.0f}%" if h + fa else "–"
         return f"caught {pod}, false {far}, {ae/n:.2f} mm (n={n})"
     # 24 h totals: for each source its newest run made before the 24 hours began, if it covers all 24 hours
@@ -225,6 +243,10 @@ def report(now):
     for b in ("all", "0-24 h", "25-48 h", "49-72 h"): L.append(f"| {b} | " + " | ".join(cell("temp", s, "all", b) for s in SOURCES) + " |")
     L += ["", "### By town, all lead times", "", "| Town | " + " | ".join(SOURCES) + " |", "|---|" + "---|" * len(SOURCES)]
     for town in TOWNS: L.append(f"| {town} | " + " | ".join(cell("temp", s, town, "all") for s in SOURCES) + " |")
+    L += ["", "## Rain each hour, against the rain gauges (Split-Marjan, Makarska)", "",
+          "Measured mm in each hour. caught: of the hours with 0.1 mm or more in the gauge, the share the forecast had; false: of the hours the forecast had rain, the share that stayed dry; then the mean error in mm.", "",
+          "| Lead time | " + " | ".join(SOURCES) + " |", "|---|" + "---|" * len(SOURCES)]
+    for b in ("all", "0-24 h", "25-48 h", "49-72 h"): L.append(f"| {b} | " + " | ".join(rcell(s, b, rain_g) for s in SOURCES) + " |")
     L += ["", "## Rain each hour, against the radar over each town", "",
           "caught: of the hours when the radar showed rain (0.1 mm/h or more), the share the forecast had; false: of the hours the forecast had rain, the share that stayed dry; then the mean error in mm.", "",
           "| Lead time | " + " | ".join(SOURCES) + " |", "|---|" + "---|" * len(SOURCES)]

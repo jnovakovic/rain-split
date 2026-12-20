@@ -107,7 +107,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
     <div class="v"><b id="rainv">–</b><span id="rainl">Rain this hour</span></div>
     <div class="v"><b id="wv">–</b><span id="wl">Wind, m/s</span></div>
   </div>
-  <div id="info"><span id="infot"></span><span id="key"><span><span style="color:#fff">■</span> Radar</span><span><span style="color:var(--ala)">■</span> ALADIN</span><span><span style="color:var(--ico)">■</span> ICON</span><span><span style="color:var(--ecm)">■</span> ECMWF</span></span></div>
+  <div id="info"><span id="infot"></span><span id="key"><span><span style="color:#fff">■</span> Measured</span><span><span style="color:var(--ala)">■</span> ALADIN</span><span><span style="color:var(--ico)">■</span> ICON</span><span><span style="color:var(--ecm)">■</span> ECMWF</span></span></div>
   <div id="strip" role="slider" tabindex="0" aria-label="Hour" aria-valuemin="-24" aria-valuemax="72" aria-valuenow="0">
     <div id="bubble"></div>
     <div id="bars"></div>
@@ -179,7 +179,7 @@ function build(){
   slots=[];
   for(let k=-24;k<=72;k++){
     const T=new Date(end.getTime()+k*H), key=T.toISOString().slice(0,13)+':00Z', h=by.get(key)||{};
-    slots.push({k,T,start:new Date(T.getTime()-H),t:key,raw:{radar:h.radar,aladin:h.aladin,ecmwf:h.ecmwf,icon:h.icon},split:h.split||{},obs:h.obs,ec:h.ec,al:h.al,ic:h.ic});
+    slots.push({k,T,start:new Date(T.getTime()-H),t:key,raw:{radar:h.radar,aladin:h.aladin,ecmwf:h.ecmwf,icon:h.icon},split:h.split||{},gauge:h.gauge||{},obs:h.obs,ec:h.ec,al:h.al,ic:h.ic});
   }
   nowIdx=24;
   // carry the latest station reading into the current slot if this hour's is not out yet
@@ -193,7 +193,7 @@ function build(){
 function buildStrip(){
   const mx=v=>v==null?null:Math.min(1,Math.sqrt(v/4));
   const row=(top,hgt,get,col,colPast)=>`<div class="row" style="top:${top}px;height:${hgt}px">`+slots.map((s,i)=>{const v=get(s);if(v==null)return '<i style="height:2px;background:#1c2226"></i>';return `<i style="height:${Math.max(2,Math.round(mx(v)*hgt))}px;${v>=0.1?'background:'+(i<nowIdx?colPast:col):''}"></i>`}).join('')+'</div>';
-  $('bars').innerHTML=row(0,8,s=>s.k<=0?s.split.radar:null,'#ffffff','#ffffff')+row(10,14,s=>s.split.aladin,'#6fdcff','#5f8fa3')+row(26,14,s=>s.split.icon,'#93e26f','#62874f')+row(42,14,s=>s.split.ecmwf,'#ffb35c','#a3784a')+
+  $('bars').innerHTML=row(0,8,s=>s.k<0?(s.gauge.Split??s.split.radar):s.k===0?s.split.radar:null,'#ffffff','#ffffff')+row(10,14,s=>s.split.aladin,'#6fdcff','#5f8fa3')+row(26,14,s=>s.split.icon,'#93e26f','#62874f')+row(42,14,s=>s.split.ecmwf,'#ffb35c','#a3784a')+
     `<div style="position:absolute;left:${(nowIdx+.5)/97*100}%;top:-4px;bottom:0;width:2px;background:var(--yel)"></div>`;
   let d='';
   slots.forEach((s,i)=>{if(fmt(s.start,{hour:'2-digit',hour12:false})==='00')d+=`<div style="position:absolute;left:${i/97*100}%;top:-60px;bottom:14px;width:1px;background:#3a444c"></div><div style="position:absolute;left:${i/97*100}%;bottom:0;transform:translateX(3px)">${fmt(s.start,{weekday:'short'})}</div>`});
@@ -246,13 +246,14 @@ function show(i){
   else if(fc&&model==='aladin'&&s.al&&s.al.temps){const a=s.al;t=a.temps.Split;wd=a.wd;if(a.hi!=null)wsTxt=a.lo?`${Math.round(a.lo)}–${Math.round(a.hi)}`:`<${Math.round(a.hi)}`;srct='Forecast · ALADIN-HR4';tw='aladin'}
   else if(fc&&model==='icon'&&s.ic){t=s.ic.temps&&s.ic.temps.Split;ws=s.ic.ws;wd=s.ic.wd;srct='Forecast · ICON-2I 2.2 km';tw='icon'}
   else if(fc&&s.ec){t=s.ec.temps&&s.ec.temps.Split;ws=s.ec.ws;wd=s.ec.wd;srct=model==='ecmwf'?'Forecast · ECMWF IFS 0.1°':`Forecast · ${model==='icon'?'ICON-2I':'ALADIN-HR4'} · temp & wind ECMWF`;tw='ecmwf'}
-  if(isNow||past){rain=sp.radar??null;rs='obs'} else {rain=sp[model];rs=model}
+  const gauge=past&&s.gauge&&s.gauge.Split!=null?s.gauge.Split:null;
+  if(gauge!=null){rain=gauge;rs='obs'} else if(isNow||past){rain=sp.radar??null;rs='obs'} else {rain=sp[model];rs=model}
   for(const [id,c] of [['tv',tw],['wv',tw],['rainv',rs]]) $(id).className=c?'src-'+c:'';
   $('srct').textContent=srct||(fc?'Forecast':'No station reading');
-  $('age').textContent=isNow||past?(sp.radar!=null?'Radar rain':''):'';
+  $('age').textContent=gauge!=null?'Rain gauge':isNow||past?(sp.radar!=null?'Radar rain':''):'';
   $('tv').textContent=t==null?'–':t.toFixed(1)+'°';
   $('rainv').innerHTML=rain==null?'–':`${rain.toFixed(1)}<small> mm</small>`;
-  $('rainl').textContent=isNow?'Rain now (radar)':past?'Measured (radar)':'Rain this hour';
+  $('rainl').textContent=isNow?'Rain now (radar)':gauge!=null?'Measured in hour':past?'Radar estimate':'Rain this hour';
   $('wv').innerHTML=(ws==null&&wsTxt==null)?'–':`${wd!=null?arrow(wd):''}${wsTxt??ws.toFixed(1)}`;
   $('wl').textContent=wd!=null?`From ${typeof wd==='number'?dirName(wd):wd} · m/s`:'Wind, m/s';
   let info='';

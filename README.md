@@ -18,4 +18,6 @@ Every 30 minutes it checks prognoza.hr and ECMWF, and updates as soon as a new A
 
 ## Forecast check
 
-Each update logs every new ALADIN, ICON-2I and ECMWF run and DHMZ's own 7-day forecast (temperature, wind at Split, rain), the hourly station readings and the radar over each station town, and DHMZ's daily rain-gauge totals into `verify/` (`forecasts.csv`, `obs.csv`, `rain24.csv`). It rewrites `verify/report.md` with the error of each source by town and lead time, for temperature, hourly rain (against the radar), daily rain (against the gauges) and wind.
+Each update logs every new ALADIN, ICON-2I and ECMWF run and DHMZ's own 7-day forecast (temperature, wind at Split, rain), the hourly station readings and the radar over each station town, the hourly rain measured by the automatic gauges at Split-Marjan and Makarska, and DHMZ's daily rain-gauge totals into `verify/` (`forecasts.csv`, `obs.csv`, `rain1h.csv`, `rain24.csv`). It rewrites `verify/report.md` with the error of each source by town and lead time, for temperature, hourly rain (against the gauges, and against the radar), daily rain (against the gauges) and wind.
+
+Past hours in the app show the rain measured at Split-Marjan in that hour. DHMZ publishes the automatic stations only as graphs (`vrijeme.hr/amp/<station>.png`), so `pipeline/gauges.py` reads the hourly bars off the graph; its readings match the 6-hour sums DHMZ prints on the same graph. Where the gauge has no value, the app falls back to the radar and says so.
