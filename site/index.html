@@ -123,16 +123,16 @@ h1{margin:0;font-size:20px;line-height:1.1}
 #fullhead{display:flex;align-items:center;gap:6px;padding:max(8px,env(safe-area-inset-top)) 8px 6px}
 #fullhead button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#20282e;color:#fff;font-size:22px}
 #fullt{flex:1;text-align:center;font-weight:700;font-size:16px}
-#fullbox{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:pan-x pan-y;background:#fff}
-#fullbox.zoom{overflow:auto;display:block}
-#fullimg{max-width:100%;max-height:100%;display:block}
+#fullbox{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;background:#fff;user-select:none;-webkit-user-select:none}
+#fullbox.zoom{overflow:auto;display:block;touch-action:pan-x pan-y}
+#fullimg{max-width:100%;max-height:100%;display:block;-webkit-user-drag:none;pointer-events:none}
 #fullbox.zoom #fullimg{max-width:none;max-height:none;width:250%}
 #fullmsg{padding:24px;color:#333;text-align:center;font-size:15px;max-width:300px}
 #fullcap{padding:8px 12px max(10px,env(safe-area-inset-bottom));font-size:12px;color:var(--mute);text-align:center}
 </style>
 <div id="full" hidden role="dialog" aria-modal="true" aria-label="ALADIN rain map of Croatia">
   <div id="fullhead"><button id="fprev" aria-label="Previous hour">‹</button><span id="fullt"></span><button id="fnext" aria-label="Next hour">›</button><button id="fclose" aria-label="Close">✕</button></div>
-  <div id="fullbox"><img id="fullimg" alt=""><div id="fullmsg" hidden></div></div>
+  <div id="fullbox"><img id="fullimg" alt="" draggable="false"><div id="fullmsg" hidden></div></div>
   <div id="fullcap">DHMZ ALADIN-HR4 · rain in the hour, mm · double-tap to zoom · swipe for hours</div>
 </div>
 <script>
@@ -318,13 +318,14 @@ const closeFull=()=>{full.hidden=true;fimg.removeAttribute('src');mw.focus?.()};
 $('fclose').addEventListener('click',closeFull);
 $('fprev').addEventListener('click',()=>showFull(idx-1)); $('fnext').addEventListener('click',()=>showFull(idx+1));
 let fx=null,fy=null,lastTap=0;
-fbox.addEventListener('pointerdown',e=>{fx=e.clientX;fy=e.clientY});
-fbox.addEventListener('pointerup',e=>{if(fx==null)return;const dx=e.clientX-fx,dy=e.clientY-fy;fx=null;
+fbox.addEventListener('pointerdown',e=>{fx=e.clientX;fy=e.clientY;if(!fbox.classList.contains('zoom'))fbox.setPointerCapture(e.pointerId)});
+fbox.addEventListener('pointermove',e=>{if(fx==null||fbox.classList.contains('zoom'))return;const dx=e.clientX-fx;if(Math.abs(dx)>Math.abs(e.clientY-fy))fimg.style.transform=`translateX(${dx*0.35}px)`});
+fbox.addEventListener('pointerup',e=>{if(fx==null)return;const dx=e.clientX-fx,dy=e.clientY-fy;fx=null;fimg.style.transform='';
   const zoomed=fbox.classList.contains('zoom');
   if(!zoomed&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){showFull(idx+(dx<0?1:-1));return}
   if(Math.abs(dx)<8&&Math.abs(dy)<8){const t=Date.now();if(t-lastTap<350){fbox.classList.toggle('zoom');
     if(fbox.classList.contains('zoom')){const r=fbox.getBoundingClientRect();fbox.scrollLeft=(e.clientX-r.left)*2.5-r.width/2;fbox.scrollTop=(e.clientY-r.top)*2.5-r.height/2}lastTap=0}else lastTap=t}});
-fbox.addEventListener('pointercancel',()=>fx=null);
+fbox.addEventListener('pointercancel',()=>{fx=null;fimg.style.transform=''});
 mw.addEventListener('pointerup',endSwipe); mw.addEventListener('pointercancel',()=>{x0=null;mapEl.style.transform=''});
 // drag the strip
 const st=$('strip'); let drag=false;
