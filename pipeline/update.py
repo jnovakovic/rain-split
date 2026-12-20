@@ -10,7 +10,7 @@ usage: python3 update.py --prev data.json --out data.json [--skip-ecmwf]
 Needs: numpy, scipy, pillow, eccodes.  Network: vrijeme.hr, prognoza.hr,
 meteo.hr, data.ecmwf.int.
 """
-from runs import aladin_runs, ec_latest, ALADIN, ICON2I, icon_latest
+from runs import ALADIN_READER, aladin_runs, ec_latest, ALADIN, ICON2I, icon_latest
 import zoneinfo
 import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib
 import html, io, json, os, re, subprocess, sys, tempfile, time
@@ -98,7 +98,6 @@ def design(lat, lon):
     a = lat - 44; o = lon - 16
     return np.stack([np.ones_like(a), o, a, o * o, a * a, o * a], -1)
 
-ALADIN_READER = 2   # raise when the way ALADIN rain maps are read changes: the current run is read again
 ALADIN_DRY = np.array([[239, 239, 219], [255, 255, 255]], float)   # plain land and sea on the ALADIN maps
 
 def value_image(img, bar_cols, bar_vals, thr, box_pad, missing=0.0, dry=None):

@@ -1,7 +1,7 @@
 """Quick check, every 30 minutes: is anything new since data.json was made?
 Prints the reasons and writes need=true|false to $GITHUB_OUTPUT."""
 import datetime as dt, json, os, sys
-from runs import UTC, aladin_runs, ec_latest, icon_latest
+from runs import UTC, ALADIN_READER, aladin_runs, ec_latest, icon_latest
 
 MAX_AGE = dt.timedelta(minutes=50)   # radar and stations: a full update at every check that finds them older than this
 
@@ -19,6 +19,8 @@ def main(prev_path):
     rain = al.get("rain")
     if rain and rain != st.get("aladin_run"):
         why.append(f"new ALADIN run {rain}")
+    elif rain and st.get("aladin_reader") != ALADIN_READER:
+        why.append("ALADIN maps are read a new way: read the run again")
     for key, field in (("temp", "aladin_temp_run"), ("wind", "aladin_wind_run")):
         if al.get(key) and al.get(key) == rain and al[key] != st.get(field):
             why.append(f"ALADIN {key} maps for run {al[key]}")

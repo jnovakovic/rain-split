@@ -65,3 +65,5 @@ def icon_latest():
     if not runs: return None
     s = runs[-1]
     return dt.datetime(int(s[:4]), int(s[4:6]), int(s[6:8]), int(s[8:10]), tzinfo=UTC).isoformat()
+
+ALADIN_READER = 2   # raise when the way ALADIN rain maps are read changes: the current run is read again
