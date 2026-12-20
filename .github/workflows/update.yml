@@ -2,6 +2,11 @@ name: Update rain data
 
 on:
   workflow_dispatch:        # the "Run workflow" button (the app's ↻): always updates
+    inputs:
+      mode:                 # "check": only update when something is new (the outside 30-minute timer sends this)
+        description: "update = always update, check = only when something is new"
+        default: update
+        required: false
   push:                     # redeploy the page when the site files change
     branches: [main]
     paths: ["site/**", "!site/data.json"]
@@ -28,7 +33,7 @@ jobs:
       - id: check
         name: Anything new? (new ALADIN or ECMWF run, or radar older than ~3 h)
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then echo "need=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ inputs.mode }}" != "check" ]; then echo "need=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           python3 pipeline/check.py site/data.json
 
   update:
