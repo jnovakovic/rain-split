@@ -78,7 +78,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
   </div>
   <div class="ov" id="grid9" hidden>9 km grid, smoothed</div>
   <div class="ov" id="cap"></div>
-  <div id="nodata" hidden><div><b>No forecast for this hour</b><span id="nodatatxt"></span></div></div>
+  <div id="nodata" hidden><div><b id="nodatah">No forecast for this hour</b><span id="nodatatxt"></span></div></div>
 </div>
 <style>
 #sheet{flex:0 0 auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px;background:var(--bg)}
@@ -182,8 +182,9 @@ function build(){
   }
   nowIdx=24;
   // carry the latest station reading into the current slot if this hour's is not out yet
-  if(!slots[nowIdx].obs) for(let i=nowIdx-1;i>=nowIdx-2;i--) if(slots[i].obs){slots[nowIdx].obsLate=slots[i].obs;slots[nowIdx].obsT=slots[i].start;break}
-  if(!slots[nowIdx].raw.radar && slots[nowIdx-1].raw.radar){slots[nowIdx].raw.radar=slots[nowIdx-1].raw.radar;slots[nowIdx].split.radar=slots[nowIdx-1].split.radar}
+  if(!slots[nowIdx].obs) for(let i=nowIdx-1;i>=nowIdx-3;i--) if(slots[i].obs){slots[nowIdx].obsLate=slots[i].obs;slots[nowIdx].obsT=slots[i].start;break}
+  // and the newest radar picture of the last 3 hours (the banner says how old it is)
+  if(!slots[nowIdx].raw.radar) for(let i=nowIdx-1;i>=nowIdx-3;i--) if(slots[i].raw.radar){slots[nowIdx].raw.radar=slots[i].raw.radar;slots[nowIdx].split.radar=slots[i].split.radar;break}
   D.stale = !rt || (now-rt)>75*60e3; D.rt=rt;
   const h=window.claude?.hot?.data; idx=(h&&Number.isInteger(h.idx))?h.idx:nowIdx;
   buildStrip(); show(idx);
@@ -234,7 +235,8 @@ function show(i){
   $('bA').setAttribute('aria-pressed',model==='aladin'); $('bE').setAttribute('aria-pressed',model==='ecmwf'); $('bI').setAttribute('aria-pressed',model==='icon');
   $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ · Clouds: ECMWF':model==='aladin'?'Coast: GSHHG · DHMZ ALADIN · Clouds: ECMWF':model==='icon'?'Coast: GSHHG · ItaliaMeteo ICON-2I':'Coast: GSHHG · ECMWF CC-BY 4.0';
   const nod=!c; $('nodata').hidden=!nod;
-  if(nod) $('nodatatxt').textContent=isNow?'No radar picture for this hour.':`${({aladin:'ALADIN',icon:'ICON-2I',ecmwf:'ECMWF'})[model]} has no forecast for ${hm(s.start)}. Try another model, or wait for the next run.`;
+  $('nodatah').textContent=isNow?'No recent radar picture':'No forecast for this hour';
+  if(nod) $('nodatatxt').textContent=isNow?'The newest radar picture is more than 3 hours old. Tap ↻ to update.':`${({aladin:'ALADIN',icon:'ICON-2I',ecmwf:'ECMWF'})[model]} has no forecast for ${hm(s.start)}. Try another model, or wait for the next run.`;
   // values
   const obs=s.obs||s.obsLate;
   const sp=s.split||{};

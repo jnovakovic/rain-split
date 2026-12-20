@@ -3,7 +3,7 @@ Prints the reasons and writes need=true|false to $GITHUB_OUTPUT."""
 import datetime as dt, json, os, sys
 from runs import UTC, aladin_runs, ec_latest, icon_latest
 
-MAX_AGE = dt.timedelta(hours=2, minutes=50)   # radar and stations are refreshed at least every ~3 h
+MAX_AGE = dt.timedelta(minutes=50)   # radar and stations: a full update at every check that finds them older than this
 
 
 def main(prev_path):
