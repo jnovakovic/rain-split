@@ -1,6 +1,6 @@
 # Forecast check
 
-Updated 2026-12-20T15:03Z. Measurements since 2026-12-18T16:00Z. Times UTC.
+Updated 2026-12-20T15:04Z. Measurements since 2026-12-18T16:00Z. Times UTC.
 
 ## Temperature (°C), all towns
 
@@ -40,9 +40,9 @@ caught: of the hours when the radar showed rain (0.1 mm/h or more), the share th
 
 | Lead time | ALADIN | ICON | ECMWF | DHMZ7d |
 |---|---|---|---|---|
-| all | caught 15%, false 41%, 0.72 mm (n=220) | caught 31%, false 29%, 0.57 mm (n=80) | caught 68%, false 42%, 0.56 mm (n=340) | caught 45%, false 35%, 0.59 mm (n=280) |
-| 0-24 h | caught 15%, false 41%, 0.72 mm (n=220) | caught 31%, false 29%, 0.57 mm (n=80) | caught 70%, false 41%, 0.55 mm (n=330) | caught 45%, false 35%, 0.59 mm (n=280) |
-| 25-48 h | – | – | caught 20%, false 75%, 0.72 mm (n=10) | – |
+| all | caught 14%, false 43%, 0.76 mm (n=240) | caught 28%, false 35%, 0.66 mm (n=90) | caught 67%, false 42%, 0.60 mm (n=360) | caught 42%, false 38%, 0.63 mm (n=300) |
+| 0-24 h | caught 14%, false 43%, 0.76 mm (n=240) | caught 28%, false 35%, 0.66 mm (n=90) | caught 69%, false 41%, 0.59 mm (n=345) | caught 42%, false 38%, 0.63 mm (n=300) |
+| 25-48 h | – | – | caught 25%, false 67%, 0.93 mm (n=15) | – |
 | 49-72 h | – | – | – | – |
 
 ## Rain in 24 hours, against DHMZ's rain gauges
