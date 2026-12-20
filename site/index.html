@@ -62,7 +62,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
 #nodata b{display:block;font-size:17px;margin-bottom:6px}
 #nodata span{font-size:14px;color:var(--soft)}
 </style>
-<div id="mapwrap" aria-label="Rain map. Swipe left or right to change the hour.">
+<div id="mapwrap" aria-label="Rain map. Swipe left or right to change the hour. Tap for the ALADIN map of all Croatia.">
   <svg id="map" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="maptitle">
     <title id="maptitle">Rain map of the Split area</title>
     <g id="base"></g>
@@ -113,9 +113,27 @@ h1{margin:0;font-size:20px;line-height:1.1}
     <div id="bars"></div>
     <div id="days"></div>
   </div>
-  <div id="hint"><span>‹ Swipe for past 24 h</span><span>Next 72 h ›</span></div>
+  <div id="hint"><span>‹ Past 24 h</span><span>Tap map: Croatia</span><span>Next 72 h ›</span></div>
   <button id="nowbtn" hidden>Back to Now</button>
 </section>
+</div>
+<style>
+#full{position:fixed;inset:0;z-index:20;background:#0d1114;display:flex;flex-direction:column}
+#full[hidden]{display:none}
+#fullhead{display:flex;align-items:center;gap:6px;padding:max(8px,env(safe-area-inset-top)) 8px 6px}
+#fullhead button{min-width:44px;min-height:44px;border:0;border-radius:10px;background:#20282e;color:#fff;font-size:22px}
+#fullt{flex:1;text-align:center;font-weight:700;font-size:16px}
+#fullbox{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:pan-x pan-y;background:#fff}
+#fullbox.zoom{overflow:auto;display:block}
+#fullimg{max-width:100%;max-height:100%;display:block}
+#fullbox.zoom #fullimg{max-width:none;max-height:none;width:250%}
+#fullmsg{padding:24px;color:#333;text-align:center;font-size:15px;max-width:300px}
+#fullcap{padding:8px 12px max(10px,env(safe-area-inset-bottom));font-size:12px;color:var(--mute);text-align:center}
+</style>
+<div id="full" hidden role="dialog" aria-modal="true" aria-label="ALADIN rain map of Croatia">
+  <div id="fullhead"><button id="fprev" aria-label="Previous hour">‹</button><span id="fullt"></span><button id="fnext" aria-label="Next hour">›</button><button id="fclose" aria-label="Close">✕</button></div>
+  <div id="fullbox"><img id="fullimg" alt=""><div id="fullmsg" hidden></div></div>
+  <div id="fullcap">DHMZ ALADIN-HR4 · rain in the hour, mm · double-tap to zoom · swipe for hours</div>
 </div>
 <script>
 {
@@ -253,7 +271,7 @@ function show(i){
   $('age').textContent=gauge!=null?'Rain gauge':isNow||past?(sp.radar!=null?'Radar rain':''):'';
   $('tv').textContent=t==null?'–':t.toFixed(1)+'°';
   $('rainv').innerHTML=rain==null?'–':`${rain.toFixed(1)}<small> mm</small>`;
-  $('rainl').textContent=isNow?'Rain now (radar)':gauge!=null?'Measured in hour':past?'Radar estimate':'Rain this hour';
+  $('rainl').textContent=isNow?'Rain now (radar)':gauge!=null?'Measured/h':past?'Radar estimate':'Rain this hour';
   $('wv').innerHTML=(ws==null&&wsTxt==null)?'–':`${wd!=null?arrow(wd):''}${wsTxt??ws.toFixed(1)}`;
   $('wl').textContent=wd!=null?`From ${typeof wd==='number'?dirName(wd):wd} · m/s`:'Wind, m/s';
   let info='';
@@ -281,7 +299,32 @@ let x0=null,y0=null;
 const mw=$('mapwrap'), mapEl=$('map');
 mw.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;x0=e.clientX;y0=e.clientY});
 mw.addEventListener('pointermove',e=>{if(x0==null)return;const dx=e.clientX-x0;if(Math.abs(dx)>Math.abs(e.clientY-y0))mapEl.style.transform=`translateX(${dx*0.35}px)`});
-const endSwipe=e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;mapEl.style.transform='';if(Math.abs(dx)>40)show(idx+(dx<0?1:-1))};
+const endSwipe=e=>{if(x0==null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;mapEl.style.transform='';if(Math.abs(dx)>40)show(idx+(dx<0?1:-1));else if(Math.abs(dx)<8&&Math.abs(dy)<8)openFull()};
+// full Croatia map: DHMZ's own ALADIN picture for the hour, loaded straight from prognoza.hr only when opened
+const full=$('full'), fbox=$('fullbox'), fimg=$('fullimg'), fmsg=$('fullmsg');
+const frameFor=s=>{const R=D&&D.status.aladin_run;if(!R)return null;const n=Math.round((s.T-new Date(R))/H);return n>=1&&n<=72?n:null};
+function showFull(i){
+  show(i); const s=slots[idx], n=frameFor(s), R=D.status.aladin_run;
+  $('fullt').textContent=`${fmt(s.start,{weekday:'short'})} ${hm(s.start)}–${hm(s.T)}`;
+  $('fprev').disabled=idx<=0; $('fnext').disabled=idx>=96;
+  if(n){fmsg.hidden=true;fimg.hidden=false;fimg.alt=`ALADIN rain map of Croatia, ${hm(s.start)} to ${hm(s.T)}`;
+    fimg.src=`https://prognoza.hr/aladinHR/web_ob_uk_${String(n).padStart(2,'0')}.png?run=${R.slice(0,13)}`}
+  else{fimg.hidden=true;fimg.removeAttribute('src');fmsg.hidden=false;
+    fmsg.textContent=R?`No ALADIN map for this hour. DHMZ keeps only its newest run (${R.slice(11,13)} UTC), which starts at ${hm(new Date(new Date(R).getTime()+H))}.`:'No ALADIN run yet.'}
+}
+fimg.addEventListener('error',()=>{if(!fimg.getAttribute('src'))return;fimg.hidden=true;fmsg.hidden=false;fmsg.textContent='Could not load the map from DHMZ. Check the connection and try again.'});
+function openFull(){if(!D)return;full.hidden=false;fbox.classList.remove('zoom');showFull(idx);$('fclose').focus()}
+const closeFull=()=>{full.hidden=true;fimg.removeAttribute('src');mw.focus?.()};
+$('fclose').addEventListener('click',closeFull);
+$('fprev').addEventListener('click',()=>showFull(idx-1)); $('fnext').addEventListener('click',()=>showFull(idx+1));
+let fx=null,fy=null,lastTap=0;
+fbox.addEventListener('pointerdown',e=>{fx=e.clientX;fy=e.clientY});
+fbox.addEventListener('pointerup',e=>{if(fx==null)return;const dx=e.clientX-fx,dy=e.clientY-fy;fx=null;
+  const zoomed=fbox.classList.contains('zoom');
+  if(!zoomed&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){showFull(idx+(dx<0?1:-1));return}
+  if(Math.abs(dx)<8&&Math.abs(dy)<8){const t=Date.now();if(t-lastTap<350){fbox.classList.toggle('zoom');
+    if(fbox.classList.contains('zoom')){const r=fbox.getBoundingClientRect();fbox.scrollLeft=(e.clientX-r.left)*2.5-r.width/2;fbox.scrollTop=(e.clientY-r.top)*2.5-r.height/2}lastTap=0}else lastTap=t}});
+fbox.addEventListener('pointercancel',()=>fx=null);
 mw.addEventListener('pointerup',endSwipe); mw.addEventListener('pointercancel',()=>{x0=null;mapEl.style.transform=''});
 // drag the strip
 const st=$('strip'); let drag=false;
@@ -289,7 +332,7 @@ const pick=e=>{const r=st.getBoundingClientRect();show(Math.floor((e.clientX-r.l
 st.addEventListener('pointerdown',e=>{drag=true;st.setPointerCapture(e.pointerId);pick(e)});
 st.addEventListener('pointermove',e=>{if(drag)pick(e)});
 st.addEventListener('pointerup',()=>drag=false);
-addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(idx+1);else if(e.key==='ArrowLeft')show(idx-1);else if(e.key==='Home')show(nowIdx)});
+addEventListener('keydown',e=>{const f=!full.hidden,go=f?showFull:show;if(e.key==='Escape'&&f)closeFull();else if(e.key==='ArrowRight')go(idx+1);else if(e.key==='ArrowLeft')go(idx-1);else if(e.key==='Home')go(nowIdx)});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 const start=()=>load().catch(err=>{$('when').textContent='Could not load data: '+err.message});
 start();
