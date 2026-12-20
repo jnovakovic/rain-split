@@ -98,7 +98,12 @@ def design(lat, lon):
     a = lat - 44; o = lon - 16
     return np.stack([np.ones_like(a), o, a, o * o, a * a, o * a], -1)
 
-def value_image(img, bar_cols, bar_vals, thr, box_pad, missing=0.0):
+ALADIN_READER = 2   # raise when the way ALADIN rain maps are read changes: the current run is read again
+ALADIN_DRY = np.array([[239, 239, 219], [255, 255, 255]], float)   # plain land and sea on the ALADIN maps
+
+def value_image(img, bar_cols, bar_vals, thr, box_pad, missing=0.0, dry=None):
+    """Colour -> value. With `dry` given, only those background colours count as no rain; every other pixel
+    that is not on the colour bar (label boxes, text, borders, grid lines) is filled from the nearest real pixel."""
     flat = img.reshape(-1, 3).astype(int); key = flat[:, 0] * 65536 + flat[:, 1] * 256 + flat[:, 2]
     uk, inv = np.unique(key, return_inverse=True)
     cols = np.stack([uk // 65536, (uk // 256) % 256, uk % 256], 1).astype(float)
@@ -107,6 +112,9 @@ def value_image(img, bar_cols, bar_vals, thr, box_pad, missing=0.0):
     mx = cols.max(1); mn = cols.min(1)
     grey = (dm > thr ** 2) & ((mx - mn) < 12) & (mx < 175)
     if missing is not None and not (isinstance(missing, float) and missing == 0.0): grey = grey | (dm > thr ** 2)
+    if dry is not None:
+        isdry = ((cols[:, None, :] - dry[None]) ** 2).sum(-1).min(1) <= 4 ** 2
+        grey = grey | ((dm > thr ** 2) & ~isdry)
     v = val[inv].reshape(img.shape[:2]); g = grey[inv].reshape(img.shape[:2])
     unk = g | ndimage.binary_dilation(img.max(2) < 60, iterations=box_pad)
     idx = ndimage.distance_transform_edt(unk, return_distances=False, return_indices=True)
@@ -188,7 +196,7 @@ def get_aladin(status):
     runs = aladin_runs()
     run = runs.get("rain")
     if not run: raise RuntimeError("ALADIN rain maps not found")
-    do_rain = run != status.get("aladin_run")
+    do_rain = run != status.get("aladin_run") or status.get("aladin_reader") != ALADIN_READER
     do_temp = runs.get("temp") == run and (do_rain or run != status.get("aladin_temp_run"))
     do_wind = runs.get("wind") == run and (do_rain or run != status.get("aladin_wind_run"))
     log("ALADIN run", run, "rain" if do_rain else "", "temp" if do_temp else "", "wind" if do_wind else "")
@@ -200,7 +208,7 @@ def get_aladin(status):
         out = {}
         if do_rain:
             im = img(f"{ALADIN}/web_ob_uk_{k:02d}.png"); bc, bv = aladin_bar(im)
-            out["rain"] = to_grid(value_image(im, bc, bv, 14, 6), "ala_fit.json")
+            out["rain"] = to_grid(value_image(im, bc, bv, 14, 2, dry=ALADIN_DRY), "ala_fit.json")
         try:
             if do_temp: out["temps"] = aladin_temps(img(f"{ALADIN}/web_t02m_{k:02d}.png"))
             if do_wind: out["wind"] = aladin_wind(img(f"{ALADIN}/web_uv10_SPLI_{k:02d}.png"))
@@ -473,6 +481,7 @@ def main():
             if not al: del h["al"]
         for key, did in done.items():
             if did: status[key] = run
+        if done.get("aladin_run"): status["aladin_reader"] = ALADIN_READER
     except Exception as e:
         log("aladin failed", e); status["aladin_error"] = str(e)
 

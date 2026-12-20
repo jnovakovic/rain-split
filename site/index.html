@@ -49,7 +49,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
 #banner{position:absolute;left:0;right:0;top:0;padding:8px 16px;background:var(--amber);color:#12171b;font-size:14px;font-weight:600;z-index:2}
 .ov{position:absolute;display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;background:rgba(18,23,27,.82);font-size:11px;color:#dfe5e9;z-index:2}
 #legend{left:10px;top:10px}
-#legend i{display:inline-block;width:12px;height:10px}
+#legend .lg{display:flex;flex-direction:column;gap:1px}#legend .sw{display:flex}#legend i{display:block;width:9px;height:9px}#legend .tk{position:relative;height:11px;font-size:9px;line-height:11px}#legend .tk b{position:absolute;font-weight:400;transform:translateX(-35%)}
 #models{right:10px;top:6px;padding:3px;gap:2px;border-radius:10px}
 #models button{min-height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-weight:700;font-size:13px;color:#dfe5e9}
 #models button[aria-pressed=true].a{background:var(--ala);color:#12171b}
@@ -72,7 +72,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
     <g id="towns"></g>
   </svg>
   <div id="banner" hidden><span id="bannert"></span> <a id="bannerlink" style="color:#12171b;font-weight:700" target="_blank" rel="noopener">Refresh</a></div>
-  <div class="ov" id="legend" aria-label="Rain colour key, millimetres per hour">mm/h <i style="background:#8ff0ff"></i>0.1 <i style="background:#4cc0f5"></i>2 <i style="background:#2f6fe0"></i>5 <i style="background:#c58bff"></i>10+</div>
+  <div class="ov" id="legend" aria-label="Rain colour key, millimetres per hour, from 0.1 to over 35">mm/h <span class="lg"><span class="sw"><i style="background:rgb(175,228,255)"></i><i style="background:rgb(120,200,255)"></i><i style="background:rgb(60,155,250)"></i><i style="background:rgb(20,190,175)"></i><i style="background:rgb(45,205,70)"></i><i style="background:rgb(165,225,25)"></i><i style="background:rgb(250,215,0)"></i><i style="background:rgb(250,150,0)"></i><i style="background:rgb(240,65,45)"></i><i style="background:rgb(225,45,150)"></i><i style="background:rgb(165,65,225)"></i></span><span class="tk"><b style="left:0;transform:none">0.1</b><b style="left:27px">1</b><b style="left:54px">5</b><b style="left:81px">20</b></span></span></div>
   <div class="ov" id="models" role="group" aria-label="Forecast model">
     <button class="a" id="bA" aria-pressed="true">ALADIN</button><button class="i" id="bI" aria-pressed="false">ICON</button><button class="e" id="bE" aria-pressed="false">ECMWF</button>
   </div>
@@ -120,7 +120,8 @@ h1{margin:0;font-size:20px;line-height:1.1}
 <script>
 {
 const TZ='Europe/Zagreb', H=3600e3;
-const COLORS=[null,[143,240,255,170],[143,240,255,200],[110,220,250,215],[76,192,245,220],[76,192,245,235],[60,150,235,240],[47,111,224,245],[47,111,224,250],[120,110,240,250],[197,139,255,250],[220,100,255,250],[255,80,200,250]];
+// one colour per rain class (lower bounds mm/h): 0.1 0.3 0.6 1 2 3 5 8 12 20 35 50
+const COLORS=[null,[175,228,255,150],[120,200,255,190],[60,155,250,215],[20,190,175,230],[45,205,70,235],[165,225,25,240],[250,215,0,245],[250,150,0,250],[240,65,45,250],[225,45,150,250],[165,65,225,250],[115,45,205,250]];
 const LV=[0,0.1,0.3,0.6,1,2,3,5,8,12,20,35,50];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
