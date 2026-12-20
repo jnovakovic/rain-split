@@ -35,14 +35,37 @@ def _diff(L, T):
     A[:L.shape[0], w - L.shape[1]:] = L; B[:T.shape[0], w - T.shape[1]:] = T   # labels are right-aligned
     return float(np.abs(A - B).mean())
 
+def _legend_box(blue):
+    """Top row of the rain legend: a lone blue box about 40 x 12 px at the right. Wind-direction dots can form long
+    blue lines in the panel above, so a run must start and end in the same columns, 8-16 rows tall, white around it."""
+    H = blue.shape[0]; runs = []
+    for y in range(H):
+        row = blue[y, 450:]; xs = np.nonzero(row)[0]
+        runs.append(None)
+        if len(xs) < 30: continue
+        # the longest unbroken run in this row
+        br = np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1); r = max(br, key=len)
+        if 30 <= len(r) <= 50: runs.append((r[0], r[-1])); runs.pop(-2)
+    y = 0
+    while y < H:
+        if runs[y]:
+            y1 = y
+            while y1 + 1 < H and runs[y1 + 1] and abs(runs[y1 + 1][0] - runs[y][0]) <= 1 and abs(runs[y1 + 1][1] - runs[y][1]) <= 1: y1 += 1
+            a, b = runs[y][0] + 450, runs[y][1] + 450
+            alone = not blue[max(0, y - 2), a:b + 1].any() and not blue[min(H - 1, y1 + 2), a:b + 1].any() \
+                    and not blue[y:y1 + 1, max(0, a - 3)].any() and not blue[y:y1 + 1, min(blue.shape[1] - 1, b + 3)].any()
+            if 8 <= y1 - y + 1 <= 16 and alone: return y
+            y = y1 + 1
+        else: y += 1
+    return None
+
 def read_graph(img):
     """-> (list of 48 hourly totals in mm, from 00:00 yesterday local), or None if the picture has no rain panel."""
     g = img.astype(int); gm = g.mean(2)
     blue = (np.abs(g - BLUE) < 25).all(2)
-    rows = [y for y in range(g.shape[0]) if blue[y, 520:].sum() >= 30]
-    legend = [y for y in rows if all(r in rows for r in range(y, y + 6))]
-    if not legend: return None
-    frame = [y for y in range(legend[0], g.shape[0]) if (gm[y, 70:640] < 215).sum() > 500]
+    legend = _legend_box(blue)
+    if legend is None: return None
+    frame = [y for y in range(legend, g.shape[0]) if (gm[y, 70:640] < 215).sum() > 500]
     top = frame[0]; bot = [y for y in frame if y > top + 20][0]
     xs = [x for x in range(g.shape[1]) if (gm[top:bot, x] < 215).sum() > (bot - top) * 0.9]
     x0, x1 = xs[0], xs[-1]

@@ -166,12 +166,14 @@ def log(prev_status, status, hours, now):
             if add: old[(t, town)] = {**prev, **add}; changed += 1
     if changed: _write_all("obs.csv", OBS_HEAD, sorted(old.values(), key=lambda r: (r["valid"], r["town"])))
     # measured rain each hour (key = end of the hour, as for the forecasts)
-    have1 = {(r["valid"], r["town"]) for r in _read("rain1h.csv")}
-    new1 = []
+    # (a newer reading of the same hour replaces the older one: DHMZ's graph covers two days)
+    r1 = {(r["valid"], r["town"]): r for r in _read("rain1h.csv")}; fix = 0
     for k, h in sorted(hours.items()):
         for town, mm in (h.get("gauge") or {}).items():
-            if town in GAUGE1H and (_iso(_key_time(k)), town) not in have1: new1.append([_iso(_key_time(k)), town, GAUGE1H[town], mm])
-    _append("rain1h.csv", R1H_HEAD, new1)
+            key = (_iso(_key_time(k)), town)
+            if town in GAUGE1H and (key not in r1 or float(r1[key]["mm"]) != float(mm)):
+                r1[key] = {"valid": key[0], "town": town, "station": GAUGE1H[town], "mm": mm}; fix += 1
+    if fix: _write_all("rain1h.csv", R1H_HEAD, sorted(r1.values(), key=lambda r: (r["valid"], r["town"])))
     try:
         day, g = gauges()
         have24 = {(r["day"], r["town"]) for r in _read("rain24.csv")}
