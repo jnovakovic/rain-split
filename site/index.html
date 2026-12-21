@@ -91,7 +91,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
 #info{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#dfe5e9}
 #key{display:grid;grid-template-columns:auto auto;gap:2px 10px;align-content:start;flex:none;color:var(--mute);white-space:nowrap}
 #infot{flex:1;min-width:0}
-#strip{position:relative;height:98px;touch-action:none;cursor:pointer}
+#strip{position:relative;height:98px;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #bubble{position:absolute;top:0;padding:2px 7px;border-radius:6px;background:#fff;color:#12171b;font-size:12px;font-weight:700;white-space:nowrap}
 #bars{position:absolute;left:0;right:0;top:20px;bottom:18px}
 .row{position:absolute;left:0;right:0;display:flex;align-items:flex-end;gap:1px}
@@ -130,6 +130,42 @@ h1{margin:0;font-size:20px;line-height:1.1}
 #fullmsg{padding:24px;color:#333;text-align:center;font-size:15px;max-width:300px}
 #fullcap{padding:8px 12px max(10px,env(safe-area-inset-bottom));font-size:12px;color:var(--mute);text-align:center}
 </style>
+<style>
+#sum{position:fixed;inset:0;z-index:21;background:var(--bg);overflow-y:auto;padding:max(12px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+#sum[hidden]{display:none}
+#sum header{display:flex;align-items:flex-start;gap:10px}
+#sum header>div{flex:1}
+#sum h1{font-size:22px;margin:0}
+#sum header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+#sumx{width:44px;height:44px;border:0;border-radius:10px;background:var(--panel);color:#fff;font-size:20px}
+#sum .card{background:var(--panel);border-radius:14px;padding:14px;margin-top:14px}
+#sum h2{font-size:15px;margin:0 0 10px;color:var(--soft);font-weight:600;display:flex;justify-content:space-between}
+#sum h2 span{color:var(--mute);font-weight:400;font-size:13px}
+#sum .big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;margin:0 0 4px}
+#sum .big small{font-size:16px;font-weight:500;color:var(--soft)}
+#sum .sub{color:var(--mute);font-size:13px;margin-bottom:12px}
+#sumtot{display:grid;grid-template-columns:72px 1fr 92px;align-items:center;gap:6px 10px;font-size:14px}
+#sumtot .bar{height:12px;border-radius:6px}
+#sumtot b{font-variant-numeric:tabular-nums;text-align:right;font-size:15px}
+#sumtot b small{font-weight:400;color:var(--mute);font-size:12px;margin-left:4px}
+#sum svg text{font:11px system-ui,sans-serif;fill:var(--mute)}
+#sum .key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin-top:8px}
+#sum .key i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#sumerr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+#sumerr div{background:#151b1f;border-radius:10px;padding:8px 10px;font-size:12px;color:var(--mute)}
+#sumerr b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+#sum .note{color:var(--mute);font-size:12px;margin-top:14px}
+</style>
+<div id="sum" hidden role="dialog" aria-modal="true" aria-labelledby="sumt">
+  <header><div><h1 id="sumt">Last 24 hours · Split</h1><p id="sumspan"></p></div><button id="sumx" aria-label="Close">✕</button></header>
+  <div class="card"><h2>Rain, 24 h total</h2><div class="big" id="summeas"></div><div class="sub" id="sumsub">measured by the Split-Marjan rain gauge</div><div id="sumtot"></div></div>
+  <div class="card"><h2>Rain each hour <span>mm</span></h2><svg id="sumrain" viewBox="0 0 358 150" width="100%" role="img" aria-label="Rain each hour, measured and forecast"></svg>
+    <div class="key"><span><i style="background:#fff;height:10px;width:10px"></i>Measured</span><span><i style="background:var(--ala)"></i>ALADIN</span><span><i style="background:var(--ico)"></i>ICON</span><span><i style="background:var(--ecm)"></i>ECMWF</span></div></div>
+  <div class="card"><h2>Temperature <span id="sumtr"></span></h2><svg id="sumtemp" viewBox="0 0 358 150" width="100%" role="img" aria-label="Temperature, measured and forecast"></svg>
+    <div class="key"><span><i style="background:#fff"></i>Measured</span><span><i style="background:var(--ala)"></i>ALADIN</span><span><i style="background:var(--ico)"></i>ICON</span><span><i style="background:var(--ecm)"></i>ECMWF</span></div>
+    <div id="sumerr"></div></div>
+  <p class="note">Forecasts are each model's newest run made before that hour.</p>
+</div>
 <div id="full" hidden role="dialog" aria-modal="true" aria-label="ALADIN rain map of Croatia">
   <div id="fullhead"><button id="fprev" aria-label="Previous hour">‹</button><span id="fullt"></span><button id="fnext" aria-label="Next hour">›</button><button id="fclose" aria-label="Close">✕</button></div>
   <div id="fullbox"><img id="fullimg" alt="" draggable="false"><div id="fullmsg" hidden></div></div>
@@ -330,10 +366,56 @@ mw.addEventListener('pointerup',endSwipe); mw.addEventListener('pointercancel',(
 // drag the strip
 const st=$('strip'); let drag=false;
 const pick=e=>{const r=st.getBoundingClientRect();show(Math.floor((e.clientX-r.left)/r.width*97))};
-st.addEventListener('pointerdown',e=>{drag=true;st.setPointerCapture(e.pointerId);pick(e)});
-st.addEventListener('pointermove',e=>{if(drag)pick(e)});
-st.addEventListener('pointerup',()=>drag=false);
-addEventListener('keydown',e=>{const f=!full.hidden,go=f?showFull:show;if(e.key==='Escape'&&f)closeFull();else if(e.key==='ArrowRight')go(idx+1);else if(e.key==='ArrowLeft')go(idx-1);else if(e.key==='Home')go(nowIdx)});
+// press and hold the strip (still for half a second) for the 24-hour summary; dragging picks hours as before
+let lp=null,lpx=0,lpIdx=0;
+const lpStop=()=>{clearTimeout(lp);lp=null};
+st.addEventListener('pointerdown',e=>{drag=true;st.setPointerCapture(e.pointerId);lpIdx=idx;lpx=e.clientX;pick(e);
+  lpStop();lp=setTimeout(()=>{lp=null;drag=false;show(lpIdx);navigator.vibrate?.(15);openSum()},500)});
+st.addEventListener('pointermove',e=>{if(lp&&Math.abs(e.clientX-lpx)>8)lpStop();if(drag)pick(e)});
+st.addEventListener('pointerup',()=>{drag=false;lpStop()});
+st.addEventListener('pointercancel',()=>{drag=false;lpStop()});
+st.addEventListener('contextmenu',e=>e.preventDefault());
+// 24-hour summary (long press on the hourly strip): Split's measured rain and temperature against the forecasts
+const SC={al:'#6fdcff',ic:'#93e26f',ec:'#ffb35c'}, SN={al:'ALADIN',ic:'ICON',ec:'ECMWF'};
+function openSum(){
+  if(!D)return; const by=new Map(D.hours.map(h=>[h.t,h]));
+  const last=D.hours.filter(h=>h.gauge&&h.gauge.Split!=null).map(h=>h.t).sort().pop();
+  if(!last)return;
+  const R=[];for(let i=23;i>=0;i--){const T=new Date(new Date(last).getTime()-i*H),k=T.toISOString().slice(0,13)+':00Z',h=by.get(k)||{},sp=h.split||{},tt=b=>((h[b]||{}).temps||{}).Split;
+    R.push({T,g:(h.gauge||{}).Split,al:sp.aladin,ic:sp.icon,ec:sp.ecmwf,tobs:((h.obs||{}).Split||{}).t,tal:tt('al'),tic:tt('ic'),tec:tt('ec')})}
+  const day=t=>fmt(t,{weekday:'short'}), st0=new Date(R[0].T-H);
+  $('sumspan').textContent=`${day(st0)} ${hm(st0)} – ${day(R[23].T)} ${hm(R[23].T)}`;
+  const sum=f=>R.reduce((a,r)=>a+(r[f]||0),0), m=sum('g'), miss=R.filter(r=>r.g==null).length;
+  $('summeas').innerHTML=`${m.toFixed(1)} <small>mm</small>`;
+  $('sumsub').textContent='measured by the Split-Marjan rain gauge'+(miss?` · ${miss} h missing`:'');
+  const tots={g:m,al:sum('al'),ic:sum('ic'),ec:sum('ec')}, mx=Math.max(0.1,...Object.values(tots));
+  $('sumtot').innerHTML=[['g','Measured','#fff'],['al','ALADIN',SC.al],['ic','ICON',SC.ic],['ec','ECMWF',SC.ec]].map(([f,n,c])=>{
+    const d=tots[f]-m, ds=f==='g'?'':`<small>${d>=0?'+':'−'}${Math.abs(d).toFixed(1)}</small>`;
+    return `<span>${n}</span><div class="bar" style="width:${Math.max(3,tots[f]/mx*100)}%;background:${c}"></div><b>${tots[f].toFixed(1)}${ds}</b>`}).join('');
+  const W=358,Hh=150,L=26,B=128,T0=8,n=24,cw=(W-L-4)/n,X=i=>L+i*cw;
+  const axisX=()=>{let o='';R.forEach((r,i)=>{const h=+hm(new Date(r.T-H)).slice(0,2);if(h%4===0)o+=`<text x="${X(i)}" y="${Hh-4}">${String(h).padStart(2,'0')}</text><line x1="${X(i)}" x2="${X(i)}" y1="${T0}" y2="${B}" stroke="#2b3339"/>`});return o};
+  {const top=Math.max(1,Math.ceil(Math.max(...R.flatMap(r=>[r.g||0,r.al||0,r.ic||0,r.ec||0])))), st=top>8?Math.ceil(top/4):top>4?2:1, Y=v=>B-(v/top)*(B-T0);
+   let o=axisX();for(let v=0;v<=top;v+=st)o+=`<text x="2" y="${Y(v)+4}">${v}</text><line x1="${L}" x2="${W-4}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2b3339"/>`;
+   R.forEach((r,i)=>{if(r.g)o+=`<rect x="${X(i)+1.5}" y="${Y(r.g)}" width="${cw-3}" height="${B-Y(r.g)}" rx="1.5" fill="#fff" opacity=".92"/>`});
+   for(const f of ['ec','ic','al']){let p='';R.forEach((r,i)=>{const y=Y(r[f]||0);p+=(i?'L':'M')+X(i)+' '+y+'H'+X(i+1)});o+=`<path d="${p}" fill="none" stroke="${SC[f]}" stroke-width="2"/>`}
+   $('sumrain').innerHTML=o}
+  {const all=R.flatMap(r=>[r.tobs,r.tal,r.tic,r.tec]).filter(v=>v!=null);
+   if(!all.length){$('sumtemp').innerHTML='';$('sumtr').textContent='';$('sumerr').innerHTML=''}
+   else{const lo=Math.floor(Math.min(...all)), hi=Math.max(lo+1,Math.ceil(Math.max(...all))), st=hi-lo>8?2:1, Y=v=>B-(v-lo)/(hi-lo)*(B-T0);
+   let o=axisX();for(let v=lo;v<=hi;v+=st)o+=`<text x="2" y="${Y(v)+4}">${v}°</text><line x1="${L}" x2="${W-4}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2b3339"/>`;
+   // a station reading stored under hour k was taken at k-1 h; a model value under k is for time k
+   const line=(f,shift,c,w)=>{let p='';R.forEach((r,i)=>{if(r[f]==null)return;p+=(p?'L':'M')+(X(i+1)-shift*cw)+' '+Y(r[f])});return p?`<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`:''};
+   o+=line('tec',0,SC.ec,2)+line('tic',0,SC.ic,2)+line('tal',0,SC.al,2)+line('tobs',1,'#fff',3);
+   $('sumtemp').innerHTML=o;
+   const ob=R.map(r=>r.tobs).filter(v=>v!=null);$('sumtr').textContent=ob.length?`measured ${Math.min(...ob).toFixed(1)}–${Math.max(...ob).toFixed(1)}°`:'';
+   const err=f=>{let s=0,c=0;for(let i=0;i<23;i++){const o2=R[i+1].tobs,fv=R[i][f];if(o2!=null&&fv!=null){s+=Math.abs(fv-o2);c++}}return c?s/c:null};
+   $('sumerr').innerHTML=[['tal','al'],['tic','ic'],['tec','ec']].map(([f,k])=>{const e=err(f);return `<div><b style="color:${SC[k]}">${e==null?'–':e.toFixed(1)+'°'}</b>${SN[k]} off on average</div>`}).join('')}}
+  $('sum').hidden=false; $('sum').scrollTop=0; $('sumx').focus();
+}
+const closeSum=()=>{$('sum').hidden=true;st.focus?.()};
+$('sumx').addEventListener('click',closeSum);
+
+addEventListener('keydown',e=>{if(!$('sum').hidden){if(e.key==='Escape')closeSum();return}const f=!full.hidden,go=f?showFull:show;if(e.key==='Escape'&&f)closeFull();else if(e.key==='ArrowRight')go(idx+1);else if(e.key==='ArrowLeft')go(idx-1);else if(e.key==='Home')go(nowIdx)});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 const start=()=>load().catch(err=>{$('when').textContent='Could not load data: '+err.message});
 start();
