@@ -279,9 +279,11 @@ function sunUp(t){         // the sun above the horizon at Split at time t (sola
   const ha=((280.46061837+360.98564736629*d+16.44)*r-ra), la=43.508*r;
   return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))>-0.83*r;
 }
+// cloud layer: ICON-2I (2.2 km) unless ECMWF is selected; ECMWF where ICON has no value for the hour
+function cloudSrc(s){return model!=='ecmwf'&&s.ic&&s.ic.cloud?['ICON',s.ic.cloud]:s.ec&&s.ec.cloud?['ECMWF',s.ec.cloud]:[null,null]}
 function weather(s,isNow,past){
   const sp=s.split||{}, rain=past?(s.gauge&&s.gauge.Split!=null?s.gauge.Split:sp.radar):isNow?sp.radar:sp[model];
-  const cs=model==='icon'&&s.ic&&!isNow?s.ic.cloud:s.ec&&s.ec.cloud, cloud=cs&&cs.length>CLOUD_IDX?+cs[CLOUD_IDX]/9:null;
+  const cs=cloudSrc(s)[1], cloud=cs&&cs.length>CLOUD_IDX?+cs[CLOUD_IDX]/9:null;
   const day=sunUp(s.start.getTime()+H/2);
   if(rain!=null&&rain>=4)return ['extreme-rain','Heavy rain'];
   if(rain!=null&&rain>=1)return ['overcast-rain','Rain'];
@@ -298,7 +300,7 @@ function show(i){
   const kind=isNow?'radar':model;
   const c=cls(s,kind);
   $('rain').setAttribute('href',rainURL(c));
-  $('clouds').setAttribute('href',cloudURL(model==='icon'&&s.ic&&!isNow?s.ic.cloud:s.ec&&s.ec.cloud));
+  const [csrc,cgrid]=cloudSrc(s); $('clouds').setAttribute('href',cloudURL(cgrid));
   townLayer(s,mode);
   {const w=weather(s,isNow,past), im=$('wxi'); im.hidden=!w;
    if(w){const src='wx/'+w[0]+'.svg'; if(im.getAttribute('src')!==src)im.setAttribute('src',src); im.alt=im.title='Split: '+w[1]}}
@@ -314,7 +316,8 @@ function show(i){
   $('legend').style.top=(isNow&&D.stale)?'44px':'10px';
   $('models').hidden=isNow; $('grid9').hidden=isNow||model!=='ecmwf';
   $('bA').setAttribute('aria-pressed',model==='aladin'); $('bE').setAttribute('aria-pressed',model==='ecmwf'); $('bI').setAttribute('aria-pressed',model==='icon');
-  $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ · Clouds: ECMWF':model==='aladin'?'Coast: GSHHG · DHMZ ALADIN · Clouds: ECMWF':model==='icon'?'Coast: GSHHG · ItaliaMeteo ICON-2I':'Coast: GSHHG · ECMWF CC-BY 4.0';
+  const cl=csrc?` · Clouds: ${csrc}`:'';
+  $('cap').textContent=isNow?'Coast: GSHHG · Radar: DHMZ'+cl:model==='aladin'?'Coast: GSHHG · DHMZ ALADIN'+cl:model==='icon'?'Coast: GSHHG · ItaliaMeteo ICON-2I'+(csrc==='ECMWF'?cl:''):'Coast: GSHHG · ECMWF CC-BY 4.0';
   const nod=!c; $('nodata').hidden=!nod;
   $('nodatah').textContent=isNow?'No recent radar picture':'No forecast for this hour';
   if(nod) $('nodatatxt').textContent=isNow?'The newest radar picture is more than 3 hours old. Tap ↻ to update.':`${({aladin:'ALADIN',icon:'ICON-2I',ecmwf:'ECMWF'})[model]} has no forecast for ${hm(s.start)}. Try another model, or wait for the next run.`;
