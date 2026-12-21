@@ -66,7 +66,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
   <svg id="map" viewBox="0 0 390 560" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="maptitle">
     <title id="maptitle">Rain map of the Split area</title>
     <g id="base"></g>
-    <image id="clouds" x="0" y="0" width="390" height="560" preserveAspectRatio="none" opacity="0.5"></image>
+    <image id="clouds" x="0" y="0" width="390" height="560" preserveAspectRatio="none" opacity="1"></image>
     <image id="rain" x="0" y="0" width="390" height="560" preserveAspectRatio="none"></image>
     <g id="lines"></g>
     <g id="towns"></g>
@@ -209,7 +209,7 @@ function cloudURL(s){
   if(!s) return '';
   const w=14,h=20,cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const ctx=cv.getContext('2d'), im=ctx.createImageData(w,h);
-  for(let i=0;i<w*h;i++){const v=+s[i]||0; im.data.set([235,240,243,Math.round(v/9*90)],i*4)}
+  for(let i=0;i<w*h;i++){const v=+s[i]||0; im.data.set([248,250,252,Math.round(v/9*0.55*255)],i*4)}
   ctx.putImageData(im,0,0); return cv.toDataURL();
 }
 function chance(c){ // share of cells within ~10 km of Split with rain
