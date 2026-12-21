@@ -78,6 +78,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
   </div>
   <div class="ov" id="grid9" hidden>9 km grid, smoothed</div>
   <div class="ov" id="cap"></div>
+  <img id="wxi" alt="" role="img" draggable="false">
   <div id="nodata" hidden><div><b id="nodatah">No forecast for this hour</b><span id="nodatatxt"></span></div></div>
 </div>
 <style>
@@ -118,6 +119,8 @@ h1{margin:0;font-size:20px;line-height:1.1}
 </section>
 </div>
 <style>
+#wxi{position:absolute;left:8px;bottom:8px;z-index:3;width:64px;height:64px;padding:2px;border-radius:14px;background:rgba(18,23,27,.55);pointer-events:none}
+#wxi[hidden]{display:none}
 #full{position:fixed;inset:0;z-index:20;background:#0d1114;display:flex;flex-direction:column}
 #full[hidden]{display:none}
 #fullhead{display:flex;align-items:center;gap:6px;padding:max(8px,env(safe-area-inset-top)) 8px 6px}
@@ -267,6 +270,27 @@ function townLayer(slot,mode){
   const [sx,sy]=PX(16.44,43.508); o+=`<circle cx="${sx}" cy="${sy}" r="11" fill="none" stroke="#fff" stroke-width="2"/>`;
   $('towns').innerHTML=o;
 }
+// weather icon for Split (Meteocons by Bas Milius, MIT; site/wx/LICENSE): rain first, then cloud cover, day or night
+const CLOUD_IDX=10*14+5;   // Split's cell in the 14 x 20 cloud grid
+function sunUp(t){         // the sun above the horizon at Split at time t (solar elevation > -0.83 degrees)
+  const r=Math.PI/180, d=t/864e5-10957.5, g=(357.529+0.98560028*d)*r, q=280.459+0.98564736*d;
+  const L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*r, e=(23.439-0.00000036*d)*r;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)), dec=Math.asin(Math.sin(e)*Math.sin(L));
+  const ha=((280.46061837+360.98564736629*d+16.44)*r-ra), la=43.508*r;
+  return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))>-0.83*r;
+}
+function weather(s,isNow,past){
+  const sp=s.split||{}, rain=past?(s.gauge&&s.gauge.Split!=null?s.gauge.Split:sp.radar):isNow?sp.radar:sp[model];
+  const cs=model==='icon'&&s.ic&&!isNow?s.ic.cloud:s.ec&&s.ec.cloud, cloud=cs&&cs.length>CLOUD_IDX?+cs[CLOUD_IDX]/9:null;
+  const day=sunUp(s.start.getTime()+H/2);
+  if(rain!=null&&rain>=4)return ['extreme-rain','Heavy rain'];
+  if(rain!=null&&rain>=1)return ['overcast-rain','Rain'];
+  if(rain!=null&&rain>=0.1)return ['drizzle','Light rain'];
+  if(cloud==null)return rain==null?null:[day?'clear-day':'clear-night','No rain'];
+  if(cloud>=0.7)return ['overcast','Cloudy'];
+  if(cloud>=0.3)return day?['partly-cloudy-day','Partly cloudy']:['partly-cloudy-night','Partly cloudy'];
+  return day?['clear-day','Clear']:['clear-night','Clear'];
+}
 function show(i){
   idx=Math.max(0,Math.min(96,i)); const s=slots[idx], rel=s.k;
   const isNow=rel===0, past=rel<0, fc=rel>0;
@@ -276,6 +300,8 @@ function show(i){
   $('rain').setAttribute('href',rainURL(c));
   $('clouds').setAttribute('href',cloudURL(model==='icon'&&s.ic&&!isNow?s.ic.cloud:s.ec&&s.ec.cloud));
   townLayer(s,mode);
+  {const w=weather(s,isNow,past), im=$('wxi'); im.hidden=!w;
+   if(w){const src='wx/'+w[0]+'.svg'; if(im.getAttribute('src')!==src)im.setAttribute('src',src); im.alt=im.title='Split: '+w[1]}}
   // header
   const day=fmt(s.start,{weekday:'short',day:'numeric',month:'short'});
   let src=isNow?(D.rt?'radar '+hm(D.rt):'no radar'):(model==='aladin'?'ALADIN '+(D.status.aladin_run?D.status.aladin_run.slice(11,13)+' UTC':''):model==='icon'?'ICON-2I '+(D.status.icon_run?D.status.icon_run.slice(11,13)+' UTC':''):'ECMWF '+(D.status.ecmwf_run?D.status.ecmwf_run.slice(11,13)+' UTC':''));
