@@ -1,6 +1,6 @@
 # Forecast check
 
-Updated 2026-12-23T02:01Z. Measurements since 2026-12-18T16:00Z. Times UTC.
+Updated 2026-12-23T02:31Z. Measurements since 2026-12-18T16:00Z. Times UTC.
 
 ## Temperature (°C), all towns
 
@@ -8,20 +8,20 @@ Mean absolute error (bias: + too warm, number of compared hours).
 
 | Lead time | ALADIN | ICON | ECMWF | DHMZ7d |
 |---|---|---|---|---|
-| all | 1.78 (-0.4, n=2225) | 1.06 (+0.3, n=1175) | 1.75 (-1.4, n=2496) | 1.38 (-0.9, n=2115) |
-| 0-24 h | 1.51 (-0.3, n=1083) | 0.95 (+0.0, n=563) | 1.60 (-1.3, n=1144) | 1.20 (-0.9, n=1042) |
-| 25-48 h | 1.89 (-0.6, n=743) | 0.97 (+0.2, n=392) | 1.76 (-1.4, n=829) | 1.41 (-1.0, n=699) |
-| 49-72 h | 2.28 (-0.2, n=399) | 1.52 (+1.0, n=220) | 2.04 (-1.5, n=523) | 1.82 (-0.9, n=374) |
+| all | 1.79 (-0.4, n=2264) | 1.06 (+0.3, n=1193) | 1.76 (-1.4, n=2556) | 1.38 (-1.0, n=2151) |
+| 0-24 h | 1.53 (-0.3, n=1098) | 0.94 (+0.0, n=569) | 1.62 (-1.3, n=1177) | 1.21 (-0.9, n=1054) |
+| 25-48 h | 1.91 (-0.6, n=755) | 0.96 (+0.2, n=398) | 1.77 (-1.4, n=841) | 1.41 (-1.0, n=711) |
+| 49-72 h | 2.28 (-0.2, n=411) | 1.52 (+1.0, n=226) | 2.04 (-1.6, n=538) | 1.82 (-0.9, n=386) |
 
 ### By town, all lead times
 
 | Town | ALADIN | ICON | ECMWF | DHMZ7d |
 |---|---|---|---|---|
-| Split | 1.71 (+1.7, n=623) | 1.30 (+1.3, n=330) | 0.86 (-0.8, n=698) | 0.98 (-0.4, n=594) |
-| Sinj | 1.73 (-1.7, n=78) | 0.93 (-0.9, n=42) | 2.91 (-2.9, n=88) | 1.22 (-1.2, n=72) |
-| Makarska | 2.83 (-2.8, n=623) | 1.09 (-0.2, n=330) | 3.59 (-3.6, n=698) | 2.00 (-2.0, n=594) |
-| Hvar | 0.90 (-0.3, n=622) | 0.79 (+0.0, n=329) | 0.80 (-0.5, n=696) | 1.25 (-0.8, n=593) |
-| Komiža | 1.55 (+0.8, n=279) | 1.08 (-0.1, n=144) | 1.40 (+0.6, n=316) | 1.22 (-0.2, n=262) |
+| Split | 1.74 (+1.7, n=636) | 1.30 (+1.3, n=336) | 0.86 (-0.8, n=717) | 0.97 (-0.3, n=606) |
+| Sinj | 1.73 (-1.7, n=78) | 0.93 (-0.9, n=42) | 2.91 (-2.9, n=89) | 1.22 (-1.2, n=72) |
+| Makarska | 2.83 (-2.8, n=636) | 1.10 (-0.1, n=336) | 3.62 (-3.6, n=717) | 2.00 (-2.0, n=606) |
+| Hvar | 0.91 (-0.3, n=635) | 0.79 (+0.0, n=335) | 0.81 (-0.5, n=715) | 1.27 (-0.8, n=605) |
+| Komiža | 1.55 (+0.8, n=279) | 1.08 (-0.1, n=144) | 1.41 (+0.7, n=318) | 1.22 (-0.2, n=262) |
 
 ## Rain each hour, against the rain gauges (Split-Marjan, Makarska)
 
@@ -29,10 +29,10 @@ Measured mm in each hour. caught: of the hours with 0.1 mm or more in the gauge,
 
 | Lead time | ALADIN | ICON | ECMWF | DHMZ7d |
 |---|---|---|---|---|
-| all | caught 26%, false 50%, 0.48 mm (n=967) | caught 61%, false 40%, 0.58 mm (n=454) | caught 90%, false 64%, 0.59 mm (n=1092) | caught 52%, false 55%, 0.49 mm (n=1045) |
-| 0-24 h | caught 36%, false 44%, 0.60 mm (n=490) | caught 63%, false 30%, 0.54 mm (n=234) | caught 91%, false 61%, 0.67 mm (n=522) | caught 59%, false 48%, 0.54 mm (n=516) |
-| 25-48 h | caught 10%, false 72%, 0.46 mm (n=306) | caught 61%, false 50%, 0.71 mm (n=144) | caught 93%, false 60%, 0.61 mm (n=348) | caught 51%, false 56%, 0.55 mm (n=327) |
-| 49-72 h | caught 11%, false 60%, 0.15 mm (n=171) | caught 33%, false 70%, 0.43 mm (n=76) | caught 72%, false 82%, 0.38 mm (n=222) | caught 12%, false 91%, 0.26 mm (n=202) |
+| all | caught 26%, false 50%, 0.46 mm (n=993) | caught 61%, false 40%, 0.56 mm (n=466) | caught 90%, false 64%, 0.57 mm (n=1130) | caught 52%, false 55%, 0.48 mm (n=1069) |
+| 0-24 h | caught 36%, false 44%, 0.59 mm (n=500) | caught 63%, false 30%, 0.53 mm (n=238) | caught 91%, false 61%, 0.64 mm (n=542) | caught 59%, false 48%, 0.54 mm (n=524) |
+| 25-48 h | caught 10%, false 72%, 0.45 mm (n=314) | caught 61%, false 50%, 0.70 mm (n=148) | caught 93%, false 60%, 0.60 mm (n=356) | caught 51%, false 56%, 0.54 mm (n=335) |
+| 49-72 h | caught 11%, false 60%, 0.14 mm (n=179) | caught 33%, false 70%, 0.40 mm (n=80) | caught 72%, false 82%, 0.36 mm (n=232) | caught 12%, false 91%, 0.25 mm (n=210) |
 
 ## Rain each hour, against the radar over each town
 
@@ -40,10 +40,10 @@ caught: of the hours when the radar showed rain (0.1 mm/h or more), the share th
 
 | Lead time | ALADIN | ICON | ECMWF | DHMZ7d |
 |---|---|---|---|---|
-| all | caught 33%, false 39%, 1.04 mm (n=2755) | caught 50%, false 33%, 0.99 mm (n=1290) | caught 87%, false 51%, 0.97 mm (n=3115) | caught 51%, false 40%, 0.98 mm (n=2970) |
-| 0-24 h | caught 41%, false 29%, 1.26 mm (n=1395) | caught 51%, false 25%, 1.16 mm (n=670) | caught 85%, false 41%, 1.08 mm (n=1480) | caught 54%, false 30%, 1.14 mm (n=1460) |
-| 25-48 h | caught 19%, false 57%, 1.00 mm (n=920) | caught 54%, false 40%, 0.91 mm (n=430) | caught 90%, false 52%, 1.05 mm (n=1040) | caught 51%, false 45%, 1.04 mm (n=980) |
-| 49-72 h | caught 10%, false 79%, 0.41 mm (n=440) | caught 25%, false 76%, 0.58 mm (n=190) | caught 82%, false 77%, 0.55 mm (n=595) | caught 28%, false 76%, 0.43 mm (n=530) |
+| all | caught 33%, false 39%, 1.02 mm (n=2820) | caught 50%, false 33%, 0.97 mm (n=1320) | caught 87%, false 51%, 0.94 mm (n=3210) | caught 51%, false 40%, 0.96 mm (n=3030) |
+| 0-24 h | caught 41%, false 29%, 1.24 mm (n=1420) | caught 51%, false 25%, 1.14 mm (n=680) | caught 85%, false 42%, 1.05 mm (n=1530) | caught 54%, false 30%, 1.13 mm (n=1480) |
+| 25-48 h | caught 19%, false 57%, 0.98 mm (n=940) | caught 54%, false 40%, 0.89 mm (n=440) | caught 90%, false 52%, 1.03 mm (n=1060) | caught 51%, false 45%, 1.02 mm (n=1000) |
+| 49-72 h | caught 10%, false 80%, 0.39 mm (n=460) | caught 25%, false 77%, 0.57 mm (n=200) | caught 82%, false 77%, 0.53 mm (n=620) | caught 28%, false 76%, 0.41 mm (n=550) |
 
 ## Rain in 24 hours, against DHMZ's rain gauges
 
@@ -57,6 +57,6 @@ Each source's last forecast made before the 24 hours began. Mean absolute error 
 
 | ALADIN | ICON | ECMWF |
 |---|---|---|
-| 1.89 (+0.1, n=617) | 1.77 (+0.0, n=330) | 1.93 (-1.1, n=698) |
+| 1.88 (+0.1, n=630) | 1.74 (+0.0, n=336) | 1.89 (-1.1, n=717) |
 
 ALADIN wind is the middle of its speed band. Station: Split-Marjan (Split airport when Marjan's wind sensor is out).
