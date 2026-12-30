@@ -76,7 +76,7 @@ h1{margin:0;font-size:20px;line-height:1.1}
   <div id="banner" hidden><span id="bannert"></span> <button id="bannerlink" type="button" style="color:#12171b;font-weight:700;background:none;border:0;padding:0 2px;font:inherit;text-decoration:underline;cursor:pointer">Reload</button></div>
   <div class="ov" id="legend" aria-label="Rain colour key, millimetres per hour, from 0.1 to over 35">mm/h <span class="lg"><span class="sw"><i style="background:rgb(175,228,255)"></i><i style="background:rgb(120,200,255)"></i><i style="background:rgb(60,155,250)"></i><i style="background:rgb(20,190,175)"></i><i style="background:rgb(45,205,70)"></i><i style="background:rgb(165,225,25)"></i><i style="background:rgb(250,215,0)"></i><i style="background:rgb(250,150,0)"></i><i style="background:rgb(240,65,45)"></i><i style="background:rgb(225,45,150)"></i><i style="background:rgb(165,65,225)"></i></span><span class="tk"><b style="left:0;transform:none">0.1</b><b style="left:27px">1</b><b style="left:54px">5</b><b style="left:81px">20</b></span></span></div>
   <div class="ov" id="models" role="group" aria-label="Forecast model">
-    <button class="a" id="bA" aria-pressed="true">ALADIN</button><button class="i" id="bI" aria-pressed="false">ICON</button><button class="e" id="bE" aria-pressed="false">ECMWF</button>
+    <button class="a" id="bA" aria-pressed="false">ALADIN</button><button class="i" id="bI" aria-pressed="true">ICON</button><button class="e" id="bE" aria-pressed="false">ECMWF</button>
   </div>
   <div class="ov" id="grid9" hidden>9 km grid, smoothed</div>
   <div class="ov" id="cap"></div>
@@ -188,8 +188,9 @@ const fmt=(t,o)=>new Intl.DateTimeFormat('en-GB',Object.assign({timeZone:TZ},o))
 const hm=t=>fmt(t,{hour:'2-digit',minute:'2-digit',hour12:false});
 const DIRS=['N','NE','E','SE','S','SW','W','NW'];
 const PX=(lon,lat)=>[(lon-16)/1.08*390,(44.11-lat)/0.002006];
-let D=null, slots=[], nowIdx=0, idx=0, model='aladin';
-try{model=localStorage.getItem('rain-model')||'aladin'}catch(e){}
+let D=null, slots=[], nowIdx=0, idx=0, model='icon';
+// ICON-2I is the default (most accurate for Split in the forecast check); a new key, so an earlier saved ALADIN choice starts over at ICON once
+try{model=localStorage.getItem('rain-model-v2')||'icon'}catch(e){}
 
 function decode(s,n){ // run-length string -> Uint8Array of classes
   const a=new Uint8Array(n); if(!s) return null; let p=0; const re=/([A-M])([0-9a-z]+)/g; let m;
@@ -355,7 +356,7 @@ function show(i){
   $('nowbtn').hidden=isNow; $('hint').hidden=!isNow;
   window.claude?.hot?.snapshot?.(()=>({idx}));
 }
-function setModel(m){model=m;try{localStorage.setItem('rain-model',m)}catch(e){};show(idx)}
+function setModel(m){model=m;try{localStorage.setItem('rain-model-v2',m)}catch(e){};show(idx)}
 $('bA').addEventListener('click',()=>setModel('aladin'));
 $('bE').addEventListener('click',()=>setModel('ecmwf'));
 $('bI').addEventListener('click',()=>setModel('icon'));
